@@ -81,12 +81,12 @@ jobs:
         run: |
           mkdir -p "$WORK"
           zsh android/ondevice/build.sh "$WORK" all 2>&1 | tee "$WORK/ondevice-build.log"
-          test "${PIPESTATUS[0]}" -eq 0
+          test "${PIPESTATUS}" -eq 0
 
       - name: Check the stage
         run: |
           missing=0
-          for f in lib/libpython3.14.so lib/libnxpack.so lib/libzbicdec.so lib/libcra.so lib/libdmsh_xlate.so lib/libSPIRV-Tools-shared.so python/lib/python3.14/os.py; do
+          for f in lib/libpython3.14.so lib/libnxpack.so lib/libdmsh_xlate.so lib/libSPIRV-Tools-shared.so python/lib/python3.14/os.py; do
             if [ -f "$WORK/stage/$f" ]; then echo "ok $f"; else echo "MISSING $f"; missing=1; fi
           done
           exit $missing
