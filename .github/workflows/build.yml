@@ -1,0 +1,122 @@
+name: Build Swap2-Native Zelda 4GB APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      games:
+        description: 'Title IDs para -PnxGames (Padrão: Zelda OoT)'
+        default: '0400486024DEC000'
+      label:
+        description: 'Nome do aplicativo no dispositivo'
+        default: 'Swap2 Native Zelda'
+  push:
+    branches: [main, master]
+    paths-ignore: ['**.md']
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    env:
+      NDK_VERSION: 28.2.13676358
+      CMAKE_VERSION: 3.22.1
+      WORK: ${{ github.workspace }}/work
+      GAMES: ${{ inputs.games || '0400486024DEC000' }}
+      VERSION_NAME: '1.0-swap2-4gb'
+      VERSION_CODE: '1'
+      APP_LABEL: ${{ inputs.label || 'Swap2 Native Zelda' }}
+      ObjCopyName: llvm-objcopy
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+      DOTNET_NOLOGO: '1'
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Normalise line endings and permissions
+        run: |
+          find . -maxdepth 5 -not -path '*/.*' -type f \( -name '*.sh' -o -name '*.py' -o -name '*.tsv' -o -name '*.gradle' -o -name '*.properties' -o -name '*.c' -o -name '*.h' -o -name '*.java' -o -name '*.xml' -o -name '*.txt' -o -name '*.cmake' -o -name 'gradlew' \) -exec sed -i 's/\r$//' {} + 2>/dev/null || true
+          find . -maxdepth 5 -not -path '*/.*' -type f \( -name '*.sh' -o -name 'gradlew' \) -exec chmod +x {} + 2>/dev/null || true
+
+      - name: Apply Swap2-Native 4GB RAM + Mali Fixes
+        run: |
+          python3 apply_swap2_4gb_fixes.py
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zsh ninja-build cmake python3 curl perl clang lld zlib1g-dev
+          command -v shasum >/dev/null || sudo apt-get install -y libdigest-sha-perl
+
+      - name: Install Android SDK parts
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses >/dev/null || true
+          "$SDKM" --install "ndk;${NDK_VERSION}" "cmake;${CMAKE_VERSION}" "platforms;android-36" "build-tools;36.0.0" >/dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Cache the packer's downloads
+        uses: actions/cache@v4
+        with:
+          path: work/dl
+          key: nxpack-dl-${{ hashFiles('android/ondevice/build.sh') }}
+
+      - name: Build the packer's native stage
+        run: |
+          mkdir -p "$WORK"
+          zsh android/ondevice/build.sh "$WORK" all 2>&1 | tee "$WORK/ondevice-build.log"
+          test "${PIPESTATUS[0]}" -eq 0
+
+      - name: Check the stage
+        run: |
+          missing=0
+          for f in lib/libpython3.14.so lib/libnxpack.so lib/libzbicdec.so lib/libcra.so lib/libdmsh_xlate.so lib/libSPIRV-Tools-shared.so python/lib/python3.14/os.py; do
+            if [ -f "$WORK/stage/$f" ]; then echo "ok $f"; else echo "MISSING $f"; missing=1; fi
+          done
+          exit $missing
+
+      - name: Build the APK (Swap2-Native Zelda 4GB)
+        working-directory: android/app
+        run: |
+          ARGS=(-PnxApp=swap2 "-PnxLabel=${APP_LABEL}" "-PnxVersion=${VERSION_NAME}" "-PnxVersionCode=${VERSION_CODE}" -PnxPackEngine=native "-PnxPackStage=${WORK}/stage")
+          if [ "$GAMES" != "all" ]; then ARGS+=("-PnxGames=${GAMES}"); fi
+          ./gradlew --no-daemon --stacktrace -Dorg.gradle.jvmargs=-Xmx4g assembleRelease "${ARGS[@]}"
+
+      - name: Verify real packer in APK
+        run: |
+          APK=$(ls android/app/build/outputs/apk/release/*.apk | head -1)
+          cp "$APK" "Swap2-Native-Zelda-4GB-v${VERSION_NAME}.apk"
+
+      - name: Upload the APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Swap2-Native-Zelda-4GB-apk
+          path: Swap2-Native-Zelda-4GB-v1.0-swap2-4gb.apk
+          if-no-files-found: error
+
+      - name: Upload logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-logs
+          path: |
+            work/ondevice-build.log
+            work/*.log
+            android/app/build/reports
+          if-no-files-found: ignore

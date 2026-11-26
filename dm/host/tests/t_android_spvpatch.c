@@ -1,0 +1,418 @@
+// The Android replay's SPIR-V rewrite of vertex inputs fed integer formats (dm/gfx/vk_android/vka_spvpatch.c), on the Mac: the graphics selftest's vertex shader
+// (a component read through an access chain at location 0, whole loads at location 1) retyped as uint / int, checked by structure and, when spirv-val is on the PATH,
+// by validation. DM_VK_SPV_DIR=<folder of .spv vertex modules> also rewrites each of those (every vec4 input as uint) and validates it. DM_VK_GS_SPV=<a geometry module
+// that writes memory> puts its writes under a per-primitive claim (vka_spv_gs_claim, after the one-invocation subgroup rewrite) and validates it. The storage image retype
+// (vka_spv_img_retype) runs on t_android_spvpatch_img.h's modules, on every float storage image of format Unknown in DM_VK_SPV_DIR's modules (as uint, then as int)
+// and on each of their float sampled images. The texture pool reads' rewrite (vka_spv_pool_fb, Banana Native v0.3.11) runs on t_android_spvpatch_pfb.h's pixel shaders and,
+// with DM_VK_PFB_SPV_DIR=<folder of .spv modules>, on each of those that reads the pool. Build: clang -I.. t_android_spvpatch.c ../../gfx/vk_android/vka_spvpatch.c
+#include "../../gfx/vk_android/vka_spvpatch.h"
+#include "../../gfx/vk_android/vka_selftest_spv.h"
+#include "t_android_spvpatch_img.h"
+#include "t_android_spvpatch_pfb.h"
+#include "t_android_spvpatch_gs.h"
+#include "t_android_spvpatch_shx.h"
+#include "t_android_spvpatch_shh.h"
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+static int g_fail;
+#define CHECK(c, ...) do { if (!(c)) { g_fail++; printf("FAIL %s:%d: ", __FILE__, __LINE__); printf(__VA_ARGS__); printf("\n"); } } while (0)
+static int have_val(void) { return system("spirv-val --version >/dev/null 2>&1") == 0; }   // NOLINT(bugprone-command-processor): the test runs spirv-val from the PATH, on fixed arguments
+static int validate(const uint32_t *w, size_t n, const char *tag) {
+    char path[256]; snprintf(path, sizeof path, "/tmp/t_spvpatch_%d.spv", (int)getpid());
+    FILE *f = fopen(path, "wb"); if (!f) return 0; fwrite(w, 4, n, f); fclose(f);
+    char cmd[400]; snprintf(cmd, sizeof cmd, "spirv-val --target-env vulkan1.3 %s", path);
+    int r = system(cmd); remove(path);   // NOLINT(bugprone-command-processor): spirv-val on the test's own temporary file
+    if (r) printf("  spirv-val failed on %s\n", tag);
+    return r == 0;
+}
+// A module file's words (*nw of them), or NULL when it cannot be read whole
+static uint32_t *read_spv(const char *p, size_t *nw) {
+    *nw = 0;
+    FILE *f = fopen(p, "rb"); if (!f) return NULL;
+    long sz = fseek(f, 0, SEEK_END) ? -1 : ftell(f);
+    uint32_t *w = sz > 0 && !fseek(f, 0, SEEK_SET) ? malloc((size_t)sz) : NULL;
+    if (w && fread(w, 1, (size_t)sz, f) != (size_t)sz) { free(w); w = NULL; }
+    fclose(f);
+    if (w) *nw = (size_t)sz / 4;
+    return w;
+}
+static int count_op(const uint32_t *w, size_t n, uint32_t op) { int k = 0; for (size_t i = 5; i < n; i += w[i] >> 16) { if (!(w[i] >> 16)) break; k += (w[i] & 0xffff) == op; } return k; }
+// The instruction defining id among the types and globals (OpType*: id at word 1; OpVariable: word 2), or NULL
+static const uint32_t *def_of(const uint32_t *w, size_t n, uint32_t id) {
+    for (size_t i = 5; i < n; i += w[i] >> 16) { if (!(w[i] >> 16)) break; uint32_t op = w[i] & 0xffff;
+        if (op == 54) break;   // OpFunction
+        if ((op >= 19 && op <= 39 && w[i + 1] == id) || (op == 59 && w[i + 2] == id)) return w + i; }
+    return NULL;
+}
+// The set 0 bindings of the module's float storage images of format Unknown (sampled 0), or of its float sampled images (sampled 1: an image of Sampled = 1 or the
+// OpTypeSampledImage of one), a variable of one or of an array of them: up to max, their count
+static int float_images(const uint32_t *w, size_t n, uint32_t *bind, int max, int sampled) {
+    int k = 0;
+    for (size_t i = 5; i < n && k < max; i += w[i] >> 16) { if (!(w[i] >> 16) || (w[i] & 0xffff) == 54) break;
+        if ((w[i] & 0xffff) != 59 || w[i + 3] != 0) continue;   // OpVariable UniformConstant
+        const uint32_t *p = def_of(w, n, w[i + 1]), *t = p && (p[0] & 0xffff) == 32 ? def_of(w, n, p[3]) : NULL;
+        if (t && ((t[0] & 0xffff) == 28 || (t[0] & 0xffff) == 29)) t = def_of(w, n, t[2]);
+        if (t && sampled && (t[0] & 0xffff) == 27) t = def_of(w, n, t[2]);   // OpTypeSampledImage
+        const uint32_t *st = t && (t[0] & 0xffff) == 25 ? def_of(w, n, t[2]) : NULL;
+        if (!st || (st[0] & 0xffff) != 22 || t[7] != (sampled ? 1u : 2u) || t[8] != 0) continue;
+        uint32_t set = ~0u, b = ~0u;
+        for (size_t j = 5; j < n; j += w[j] >> 16) { if (!(w[j] >> 16)) break; if ((w[j] & 0xffff) == 71 && w[j + 1] == w[i + 2]) { if (w[j + 2] == 34) set = w[j + 3]; if (w[j + 2] == 33) b = w[j + 3]; } }
+        if (set == 0 && b != ~0u) bind[k++] = b;
+    }
+    return k;
+}
+int main(void) {
+    int val = have_val();
+    {   // Mesh fragments may already mark integer inputs Flat. Keep one Flat and
+        // preserve unrelated RelaxedPrecision decorations (whose numeric value is zero).
+        uint32_t w[] = {0x07230203,0x00010600,0,16,0,
+            3u<<16|71,1,0, 3u<<16|71,2,5271, 3u<<16|71,2,14,
+            4u<<16|72,3,0,5271, 4u<<16|72,3,0,14,
+            3u<<16|71,4,5271};
+        size_t z=sizeof w/4;
+        CHECK(vka_spv_mesh_fragment(w,&z), "mesh fragment rewrite");
+        CHECK(z==5+3+3+4+3, "duplicate Flat annotations removed");
+        CHECK(w[7]==0 && w[10]==14 && w[14]==14 && w[17]==14, "Flat and RelaxedPrecision preserved");
+        uint32_t broken[]={0x07230203,0x00010600,0,16,0,3u<<16|71,2};
+        z=sizeof broken/4;
+        CHECK(!vka_spv_mesh_fragment(broken,&z), "malformed mesh fragment rejected");
+    }
+    size_t n = sizeof SPV_TRI_VERT / 4, on = 0; char err[200] = "";
+    uint32_t *o = vka_spv_vin_retype(SPV_TRI_VERT, n, 1, 2, &on, err, sizeof err);
+    CHECK(o, "selftest vertex shader not rewritten: %s", err);
+    if (o) {
+        CHECK(o[3] > SPV_TRI_VERT[3], "bound grows (%u → %u)", SPV_TRI_VERT[3], o[3]);
+        CHECK(count_op(o, on, 124) >= count_op(SPV_TRI_VERT, n, 124) + 2, "a bitcast after each load of the two inputs");
+        CHECK(count_op(o, on, 21) >= 2, "an int type of each signedness");
+        if (val) CHECK(validate(o, on, "selftest vertex"), "valid SPIR-V");
+        free(o);
+    }
+    CHECK(!vka_spv_vin_retype(SPV_TRI_VERT, n, 4, 0, &on, err, sizeof err), "a location the module does not read is refused");
+    CHECK(!vka_spv_vin_retype(SPV_TRI_VERT, n, 1, 1, &on, err, sizeof err), "a location both uint and int is refused");
+    {   // A float colour output into an integer target (vka_spv_fout_retype): the selftest's fragment shader, its vec4 output at location 0 as uvec4 / ivec4
+        size_t fn = sizeof SPV_TRI_FRAG / 4;
+        for (int c = 0; c < 2; c++) {
+            uint32_t *f = vka_spv_fout_retype(SPV_TRI_FRAG, fn, c ? 0 : 1, c ? 1 : 0, &on, err, sizeof err);
+            CHECK(f, "selftest fragment shader output not retyped (%s): %s", c ? "int" : "uint", err);
+            if (!f) continue;
+            CHECK(count_op(f, on, 124) >= count_op(SPV_TRI_FRAG, fn, 124) + 1, "a bitcast before each store of the output");
+            CHECK(count_op(f, on, 21) >= 1, "an integer type");
+            if (val) CHECK(validate(f, on, c ? "selftest fragment (int)" : "selftest fragment (uint)"), "valid SPIR-V");
+            free(f);
+        }
+        CHECK(!vka_spv_fout_retype(SPV_TRI_FRAG, fn, 2, 0, &on, err, sizeof err), "a location the module does not write is refused");
+        CHECK(!vka_spv_fout_retype(SPV_TRI_FRAG, fn, 1, 1, &on, err, sizeof err), "a location both uint and int is refused");
+    }
+    {   // Formatted storage images bound to integer textures (vka_spv_img_retype)
+        size_t n1 = sizeof SPV_IMG_M1 / 4, n2 = sizeof SPV_IMG_M2 / 4;
+        // Binding 1 as R32ui (the module's own R32ui image type is taken, not declared again), the array at binding 2 as int of format Unknown; binding 3 stays float
+        vka_spv_imgsel a[2] = {{0, 1, 1, 33}, {0, 2, 2, 0}};
+        uint32_t *x = vka_spv_img_retype(SPV_IMG_M1, n1, a, 2, &on, err, sizeof err);
+        CHECK(x, "M1 bindings 1 (R32ui) and 2 (int) not retyped: %s", err);
+        if (x) {
+            CHECK(count_op(x, on, 25) == count_op(SPV_IMG_M1, n1, 25) + 1, "one new image type (%d, was %d)", count_op(x, on, 25), count_op(SPV_IMG_M1, n1, 25));
+            CHECK(count_op(x, on, 124) == count_op(SPV_IMG_M1, n1, 124) + 4, "a bitcast for each of the two reads and two writes (%d)", count_op(x, on, 124));
+            CHECK(count_op(x, on, 17) == count_op(SPV_IMG_M1, n1, 17), "no capability added for R32ui");
+            if (val) CHECK(validate(x, on, "M1 R32ui + int"), "valid SPIR-V");
+            free(x);
+        }
+        vka_spv_imgsel b[1] = {{0, 1, 1, 39}};   // R8ui: an extended format
+        x = vka_spv_img_retype(SPV_IMG_M1, n1, b, 1, &on, err, sizeof err);
+        CHECK(x, "M1 binding 1 as R8ui not retyped: %s", err);
+        if (x) {
+            CHECK(count_op(x, on, 17) == count_op(SPV_IMG_M1, n1, 17) + 1, "StorageImageExtendedFormats added for R8ui");
+            if (val) CHECK(validate(x, on, "M1 R8ui"), "valid SPIR-V");
+            free(x);
+        }
+        vka_spv_imgsel r1[1] = {{0, 4, 1, 0}}, r2[1] = {{0, 9, 1, 0}}, r3[1] = {{0, 1, 1, 21}}, r4[2] = {{0, 1, 1, 0}, {0, 1, 2, 0}};
+        CHECK(!vka_spv_img_retype(SPV_IMG_M1, n1, r1, 1, &on, err, sizeof err), "an integer image is refused");
+        CHECK(!vka_spv_img_retype(SPV_IMG_M1, n1, r2, 1, &on, err, sizeof err), "a binding the module lacks is refused");
+        CHECK(!vka_spv_img_retype(SPV_IMG_M1, n1, r3, 1, &on, err, sizeof err), "a signed format for the unsigned class is refused");
+        CHECK(!vka_spv_img_retype(SPV_IMG_M1, n1, r4, 2, &on, err, sizeof err), "a binding named twice is refused");
+        // A sparse read, in a module without an unsigned type: uint (declared), int (the module's), and R8i
+        vka_spv_imgsel m2[3][1] = {{{0, 0, 1, 0}}, {{0, 0, 2, 0}}, {{0, 0, 2, 29}}};
+        for (int c = 0; c < 3; c++) {
+            x = vka_spv_img_retype(SPV_IMG_M2, n2, m2[c], 1, &on, err, sizeof err);
+            CHECK(x, "M2 case %d not retyped: %s", c, err);
+            if (!x) continue;
+            CHECK(count_op(x, on, 124) == count_op(SPV_IMG_M2, n2, 124) + 2, "a bitcast for the sparse read and the write");
+            CHECK(count_op(x, on, 21) == count_op(SPV_IMG_M2, n2, 21) + (c == 0), "the unsigned type declared only for uint");
+            CHECK(count_op(x, on, 30) == count_op(SPV_IMG_M2, n2, 30) + 1, "a sparse result struct of the integer texel");
+            if (val) { char tag[32]; snprintf(tag, sizeof tag, "M2 case %d", c); CHECK(validate(x, on, tag), "valid SPIR-V"); }
+            free(x);
+        }
+        // An unsigned sampled texture's image type of the same shape (Sampled = 1) is not taken for the storage image: a new one is declared
+        size_t n3 = sizeof SPV_IMG_M3 / 4; vka_spv_imgsel m3[1] = {{0, 1, 1, 0}};
+        x = vka_spv_img_retype(SPV_IMG_M3, n3, m3, 1, &on, err, sizeof err);
+        CHECK(x, "M3 binding 1 as uint not retyped: %s", err);
+        if (x) {
+            CHECK(count_op(x, on, 25) == count_op(SPV_IMG_M3, n3, 25) + 1, "a storage image type declared beside the sampled one (%d, was %d)", count_op(x, on, 25), count_op(SPV_IMG_M3, n3, 25));
+            if (val) CHECK(validate(x, on, "M3 uint"), "valid SPIR-V");
+            free(x);
+        }
+        // Sampled images (TEX / TLD / TLD4 of integer textures): combined at 1 (fetch, sample) as uint, the array at 2 (gather, fetch) as int, the sparse fetch at 3 and the
+        // separate image at 5 (OpSampledImage with binding 6's sampler) as uint; binding 7, of binding 1's type, stays float
+        size_t n4 = sizeof SPV_IMG_M4 / 4;
+        vka_spv_imgsel m4[4] = {{0, 1, 1, 0}, {0, 2, 2, 0}, {0, 3, 1, 0}, {0, 5, 1, 0}};
+        x = vka_spv_img_retype(SPV_IMG_M4, n4, m4, 4, &on, err, sizeof err);
+        CHECK(x, "M4 sampled bindings 1, 2, 3, 5 not retyped: %s", err);
+        if (x) {
+            CHECK(count_op(x, on, 25) == count_op(SPV_IMG_M4, n4, 25) + 2, "a uint and an int sampled image type (%d, was %d)", count_op(x, on, 25), count_op(SPV_IMG_M4, n4, 25));
+            CHECK(count_op(x, on, 27) == count_op(SPV_IMG_M4, n4, 27) + 2, "their two sampled image types (%d, was %d)", count_op(x, on, 27), count_op(SPV_IMG_M4, n4, 27));
+            CHECK(count_op(x, on, 124) == count_op(SPV_IMG_M4, n4, 124) + 6, "a bitcast for each of the two fetches, two samples, the gather and the sparse fetch (%d)", count_op(x, on, 124));
+            CHECK(count_op(x, on, 30) == count_op(SPV_IMG_M4, n4, 30) + 1, "a sparse result struct of the integer texel");
+            CHECK(count_op(x, on, 17) == count_op(SPV_IMG_M4, n4, 17), "no capability added");
+            if (val) CHECK(validate(x, on, "M4 sampled uint + int"), "valid SPIR-V");
+            free(x);
+        }
+        vka_spv_imgsel m4b[2] = {{0, 0, 1, 33}, {0, 1, 1, 0}};   // a storage image (R32ui) and a sampled one (uint) in one rewrite
+        x = vka_spv_img_retype(SPV_IMG_M4, n4, m4b, 2, &on, err, sizeof err);
+        CHECK(x, "M4 storage binding 0 (R32ui) and sampled binding 1 (uint) not retyped: %s", err);
+        if (x) {
+            CHECK(count_op(x, on, 25) == count_op(SPV_IMG_M4, n4, 25) + 2, "a storage and a sampled image type (%d)", count_op(x, on, 25));
+            CHECK(count_op(x, on, 27) == count_op(SPV_IMG_M4, n4, 27) + 1, "one sampled image type (%d)", count_op(x, on, 27));
+            CHECK(count_op(x, on, 124) == count_op(SPV_IMG_M4, n4, 124) + 3, "a bitcast for the write, the fetch and the sample (%d)", count_op(x, on, 124));
+            if (val) CHECK(validate(x, on, "M4 storage R32ui + sampled uint"), "valid SPIR-V");
+            free(x);
+        }
+        vka_spv_imgsel m4c[1] = {{0, 7, 2, 0}};   // binding 7 alone as int, binding 1 of the same type left float
+        x = vka_spv_img_retype(SPV_IMG_M4, n4, m4c, 1, &on, err, sizeof err);
+        CHECK(x, "M4 binding 7 as int not retyped: %s", err);
+        if (x) { if (val) CHECK(validate(x, on, "M4 binding 7 int"), "valid SPIR-V"); free(x); }
+        vka_spv_imgsel q1[1] = {{0, 4, 1, 0}}, q2[1] = {{0, 1, 1, 33}}, q3[1] = {{0, 6, 1, 0}};
+        CHECK(!vka_spv_img_retype(SPV_IMG_M4, n4, q1, 1, &on, err, sizeof err), "a depth comparison is refused");
+        CHECK(!vka_spv_img_retype(SPV_IMG_M4, n4, q2, 1, &on, err, sizeof err), "a format for a sampled image is refused");
+        CHECK(!vka_spv_img_retype(SPV_IMG_M4, n4, q3, 1, &on, err, sizeof err), "a sampler is refused");
+    }
+    const char *dir = getenv("DM_VK_SPV_DIR");
+    if (dir) {
+        DIR *d = opendir(dir); struct dirent *e; int done = 0, refused = 0, idone = 0, irefused = 0, sdone = 0, srefused = 0;
+        while (d && (e = readdir(d))) {
+            size_t l = strlen(e->d_name); if (l < 4 || strcmp(e->d_name + l - 4, ".spv")) continue;
+            char p[1024]; snprintf(p, sizeof p, "%s/%s", dir, e->d_name);
+            size_t nw; uint32_t *w = read_spv(p, &nw); if (!w) continue;
+            // every Location-decorated input: find them by a first rewrite of all 32 locations, narrowing on refusal
+            uint32_t mask = 0;
+            for (size_t i = 5; i < nw; i += w[i] >> 16) { if (!(w[i] >> 16)) break; if ((w[i] & 0xffff) == 71 && (w[i] >> 16) >= 4 && i + 3 < nw && w[i + 2] == 30 && w[i + 3] < 32) {
+                uint32_t id = w[i + 1]; for (size_t j = 5; j < nw; j += w[j] >> 16) { if (!(w[j] >> 16)) break; if ((w[j] & 0xffff) == 59 && (w[j] >> 16) >= 4 && j + 3 < nw && w[j + 2] == id && w[j + 3] == 1) mask |= 1u << w[i + 3]; } } }
+            uint32_t *x = mask ? vka_spv_vin_retype(w, nw, mask, 0, &on, err, sizeof err) : NULL;
+            if (!x) { refused++; if (refused <= 4) printf("  %s: %s\n", e->d_name, mask ? err : "no input"); }
+            else { done++; if (val) CHECK(validate(x, on, e->d_name), "%s valid", e->d_name); free(x); }
+            uint32_t ib[8]; int ni = float_images(w, nw, ib, 8, 0);   // every float storage image of format Unknown, as uint then as int
+            for (int c = 1; ni && c <= 2; c++) {
+                vka_spv_imgsel s[8]; for (int k = 0; k < ni; k++) s[k] = (vka_spv_imgsel){0, ib[k], (uint8_t)c, 0};
+                uint32_t *y = vka_spv_img_retype(w, nw, s, ni, &on, err, sizeof err);
+                if (!y) { irefused++; if (irefused <= 4) printf("  %s: storage images as %s: %s\n", e->d_name, c == 1 ? "uint" : "int", err); continue; }
+                idone++; if (val) CHECK(validate(y, on, e->d_name), "%s storage images as %s valid", e->d_name, c == 1 ? "uint" : "int"); free(y);
+            }
+            ni = float_images(w, nw, ib, 8, 1);   // each float sampled image alone, as uint then as int (one a depth comparison reads is refused)
+            for (int k = 0; k < ni; k++) for (int c = 1; c <= 2; c++) {
+                vka_spv_imgsel s1 = {0, ib[k], (uint8_t)c, 0};
+                uint32_t *y = vka_spv_img_retype(w, nw, &s1, 1, &on, err, sizeof err);
+                if (!y) { srefused++; if (srefused <= 4) printf("  %s: sampled image %u as %s: %s\n", e->d_name, ib[k], c == 1 ? "uint" : "int", err); continue; }
+                sdone++; if (val) CHECK(validate(y, on, e->d_name), "%s sampled image %u as %s valid", e->d_name, ib[k], c == 1 ? "uint" : "int"); free(y);
+            }
+            free(w);
+        }
+        if (d) closedir(d);
+        printf("t_android_spvpatch: %d modules rewritten, %d refused in %s; storage images retyped in %d, refused in %d; sampled images retyped %d times, refused %d\n",
+               done, refused, dir, idone, irefused, sdone, srefused);
+    }
+    const char *gs = getenv("DM_VK_GS_SPV");
+    if (gs) {
+        size_t nw; uint32_t *w = read_spv(gs, &nw); CHECK(w, "%s not readable", gs);
+        if (w) {
+            int ch = 0; size_t sn = 0; uint32_t *sg = vka_spv_subgroup_single(w, nw, &sn, &ch, err, sizeof err); if (sg) { free(w); w = sg; nw = sn; }
+            int found = vka_spv_gs_claim(w, nw, 255, NULL, NULL, err, sizeof err);
+            CHECK(found >= 0, "%s: memory writes counted (%s)", gs, err);
+            uint32_t *x = NULL; size_t xn = 0; int r = found > 0 ? vka_spv_gs_claim(w, nw, 255, &x, &xn, err, sizeof err) : -1;
+            if (found > 0) CHECK(r == found && x, "claim module made (%s)", err);
+            if (x) {
+                CHECK(count_op(x, xn, 218) == count_op(w, nw, 218), "emits as before");
+                CHECK(count_op(x, xn, 247) == count_op(w, nw, 247) + found, "a selection around each write");
+                CHECK(count_op(x, xn, 229) == count_op(w, nw, 229) + 1, "one exchange for the claim");
+                if (val) CHECK(validate(x, xn, "gs claim"), "claim module valid");
+                free(x);
+            }
+            printf("t_android_spvpatch: %s: %d memory writes claimed\n", gs, found);
+            free(w); }
+    }
+    {   // vka_spv_gs_fill: a culling geometry shader made to emit a degenerate triangle on each path that would emit none (Banana Native 0749171c)
+        const struct { const uint32_t *w; size_t n; const char *tag; } gm[] = {{SPV_GSFILL_CULL, sizeof SPV_GSFILL_CULL / 4, "gs fill (SPIR-V 1.3)"},
+                                                                              {SPV_GSFILL_CULL15, sizeof SPV_GSFILL_CULL15 / 4, "gs fill (SPIR-V 1.5)"}};
+        for (int k = 0; k < 2; k++) {
+            const uint32_t *w = gm[k].w; size_t nw = gm[k].n;
+            uint32_t *x = vka_spv_gs_fill(w, nw, &on, err, sizeof err);
+            CHECK(x, "%s: not rewritten: %s", gm[k].tag, err);
+            if (!x) continue;
+            int nret = count_op(w, nw, 253);   // OpReturn
+            CHECK(count_op(x, on, 253) == nret && nret == 3, "%s: the returns kept (%d)", gm[k].tag, nret);
+            CHECK(count_op(x, on, 218) == count_op(w, nw, 218) + 3 * nret, "%s: three vertices emitted before each return", gm[k].tag);
+            CHECK(count_op(x, on, 219) == count_op(w, nw, 219) + nret, "%s: a primitive ended before each return", gm[k].tag);
+            CHECK(count_op(x, on, 247) == count_op(w, nw, 247) + nret, "%s: a selection around each fill", gm[k].tag);
+            CHECK(count_op(x, on, 62) == count_op(w, nw, 62) + 1 + count_op(w, nw, 218) + 3 * nret, "%s: the flag cleared once and set after each emit; a Position store per fill vertex", gm[k].tag);
+            uint32_t epn = 0, xepn = 0;
+            for (size_t i = 5; i < nw && (w[i] >> 16); i += w[i] >> 16) if ((w[i] & 0xffff) == 15) epn = w[i] >> 16;
+            for (size_t i = 5; i < on && (x[i] >> 16); i += x[i] >> 16) if ((x[i] & 0xffff) == 15) xepn = x[i] >> 16;
+            CHECK(xepn == epn + (w[1] >= 0x10400 ? 1u : 0u), "%s: the flag in the entry point's interface only from SPIR-V 1.4 (%u -> %u words)", gm[k].tag, epn, xepn);
+            if (val) CHECK(validate(x, on, gm[k].tag), "%s valid", gm[k].tag);
+            size_t on2 = 0; uint32_t *y = vka_spv_gs_fill(x, on, &on2, err, sizeof err);   // a second pass is still taken (the fill emits) and still valid
+            if (y && val) CHECK(validate(y, on2, "gs fill twice"), "%s twice valid", gm[k].tag);
+            free(y); free(x);
+        }
+        uint32_t *x = vka_spv_gs_fill(SPV_GSFILL_HELPER, sizeof SPV_GSFILL_HELPER / 4, &on, err, sizeof err);
+        CHECK(!x && !err[0], "gs fill: emits in a function of their own are left alone (%s)", err);
+        free(x);
+        x = vka_spv_gs_fill(SPV_TRI_FRAG, sizeof SPV_TRI_FRAG / 4, &on, err, sizeof err);
+        CHECK(!x && !err[0], "gs fill: a pixel shader is left alone (%s)", err);
+        free(x);
+        x = vka_spv_gs_fill(SPV_GSFILL_CULL, 9, &on, err, sizeof err);
+        CHECK(!x && err[0], "gs fill: a module cut short is refused");
+        free(x);
+    }
+    {   // Texture pool reads (vka_spv_pool_fb): a bit set before each read of the pool, early depth tests where they give the same result
+        size_t pn = sizeof SPV_PFB_FRAG / 4; int sites = 0, early = 0;
+        uint32_t *x = vka_spv_pool_fb(SPV_PFB_FRAG, pn, 1, 0, 2, 0, VKA_PFB_EARLY, 1, &on, &sites, &early, err, sizeof err);
+        CHECK(x, "pool reads: not rewritten: %s", err);
+        if (x) {
+            CHECK(sites == 3, "pool reads: three reads (glslang loads t again for each, so the same-index test in a block does not apply): %d", sites);
+            CHECK(early == 1, "pool reads: early depth tests (no discard, export or store): %d", early);
+            CHECK(count_op(x, on, 241) == 3 && count_op(x, on, 247) == count_op(SPV_PFB_FRAG, pn, 247) + 3, "pool reads: an atomic OR under a selection per site (%d)", count_op(x, on, 241));
+            CHECK(count_op(x, on, 16) == count_op(SPV_PFB_FRAG, pn, 16) + 1, "pool reads: EarlyFragmentTests added");
+            {   // the bitmap in a set of its own (set 2 binding 0 here): in the pool's set Qualcomm's driver never wrote it
+                int set2 = 0;
+                for (size_t i = 5; i < on && (x[i] >> 16); i += x[i] >> 16)
+                    if ((x[i] & 0xffff) == 71 && (x[i] >> 16) == 4 && x[i + 2] == 34 && x[i + 3] == 2) set2++;   // OpDecorate <id> DescriptorSet 2
+                CHECK(set2 == 1, "pool reads: the bitmap decorated DescriptorSet 2 (%d)", set2);
+            }
+            if (val) CHECK(validate(x, on, "pool reads"), "pool reads valid");
+            free(x);
+        }
+        x = vka_spv_pool_fb(SPV_PFB_FRAG, pn, 1, 0, 2, 0, 0, 1, &on, &sites, &early, err, sizeof err);
+        CHECK(x && early == 0 && count_op(x, on, 16) == count_op(SPV_PFB_FRAG, pn, 16), "pool reads: without VKA_PFB_EARLY no mode added");
+        if (x && val) CHECK(validate(x, on, "pool reads, late"), "pool reads (late) valid");
+        free(x);
+        size_t dn = sizeof SPV_PFB_DISCARD / 4;
+        x = vka_spv_pool_fb(SPV_PFB_DISCARD, dn, 1, 0, 2, 0, VKA_PFB_EARLY, 1, &on, &sites, &early, err, sizeof err);
+        CHECK(x && sites == 1 && early == 0, "pool reads: a discard of its own keeps late tests (sites %d, early %d)", sites, early);
+        if (x && val) CHECK(validate(x, on, "pool reads, discard"), "pool reads (discard) valid");
+        free(x);
+        x = vka_spv_pool_fb(SPV_TRI_FRAG, sizeof SPV_TRI_FRAG / 4, 1, 0, 2, 0, VKA_PFB_EARLY, 1, &on, &sites, &early, err, sizeof err);
+        CHECK(!x && !err[0], "pool reads: a module that reads no pool is left alone (%s)", err);
+    }
+    // DM_VK_PFB_SPV_DIR=<folder of .spv modules>: each one that reads the pool rewritten (vertex-pipeline stores allowed, early tests asked for) and validated
+    const char *pd = getenv("DM_VK_PFB_SPV_DIR");
+    if (pd) {
+        DIR *dir = opendir(pd); int nmod = 0, nrw = 0;
+        struct dirent *de;
+        while (dir && (de = readdir(dir))) {
+            size_t l = strlen(de->d_name); if (l < 5 || strcmp(de->d_name + l - 4, ".spv")) continue;
+            char path[1024]; snprintf(path, sizeof path, "%s/%s", pd, de->d_name);
+            FILE *f = fopen(path, "rb"); if (!f) continue;
+            long sz = fseek(f, 0, SEEK_END) ? -1 : ftell(f);
+            if (sz < 20 || fseek(f, 0, SEEK_SET)) { fclose(f); continue; }
+            uint32_t *w = malloc((size_t)sz); size_t nw = w ? fread(w, 1, (size_t)sz, f) / 4 : 0; fclose(f);
+            if (!w) continue;
+            int sites = 0, early = 0; nmod++;
+            uint32_t *x = vka_spv_pool_fb(w, nw, 1, 0, 2, 0, VKA_PFB_VTX_STORES | VKA_PFB_EARLY, 1, &on, &sites, &early, err, sizeof err);
+            CHECK(x || !err[0], "%s: pool reads refused: %s", path, err);
+            if (x) { nrw++; if (val) CHECK(validate(x, on, path), "%s pool reads valid", path); free(x); }
+            free(w);
+        }
+        if (dir) closedir(dir);
+        printf("t_android_spvpatch: %d of %d modules in %s read the pool and were rewritten\n", nrw, nmod, pd);
+    }
+    {   // vka_spv_array_len: the texture pool's 2^20 array at (set 1, binding 0) cut to a device's table; the sampler array at binding 1 (4096) and everything else stay
+        enum { BOUND = 13 };
+        const uint32_t m[] = {0x07230203u, 0x00010300u, 0, BOUND, 0,
+            (2u << 16) | 17, 1, (3u << 16) | 14, 0, 1,
+            (4u << 16) | 71, 9, 34, 1, (4u << 16) | 71, 9, 33, 0, (4u << 16) | 71, 11, 34, 1, (4u << 16) | 71, 11, 33, 1,
+            (3u << 16) | 22, 1, 32, (9u << 16) | 25, 2, 1, 1, 0, 0, 0, 1, 0, (4u << 16) | 21, 3, 32, 0,
+            (4u << 16) | 43, 3, 4, 0x100000, (4u << 16) | 28, 5, 2, 4, (4u << 16) | 32, 6, 0, 5, (4u << 16) | 59, 6, 9, 0,
+            (2u << 16) | 26, 7, (4u << 16) | 43, 3, 8, 4096, (4u << 16) | 28, 10, 7, 8, (4u << 16) | 32, 12, 0, 10, (4u << 16) | 59, 12, 11, 0};
+        size_t mn = sizeof m / sizeof *m, an = 0; uint32_t *a = vka_spv_array_len(m, mn, 1, 0, 499680, &an);
+        CHECK(a, "the pool array is not cut");
+        if (a) {
+            CHECK(an == mn + 4 && a[3] == BOUND + 1, "one constant added (%zu words, bound %u)", an, a[3]);
+            int arr = 0, cst = 0, other = 0;
+            for (size_t i = 5; i < an; i += a[i] >> 16) {
+                uint32_t op = a[i] & 0xffff;
+                if (op == 28 && a[i + 1] == 5) arr = a[i + 3] == BOUND;
+                if (op == 28 && a[i + 1] == 10) other = a[i + 3] == 8;
+                if (op == 43 && a[i + 2] == BOUND) cst = a[i + 1] == 3 && a[i + 3] == 499680 && (a[i + 4] & 0xffff) == 28;   // right before its array
+            }
+            CHECK(arr && cst && other, "the array takes the new constant (%d), which holds the length and sits before it (%d); the sampler array is as it was (%d)", arr, cst, other);
+            free(a);
+        }
+        CHECK(!vka_spv_array_len(m, mn, 1, 0, 0x100000, &an), "an array no longer than the table is left alone");
+        CHECK(!vka_spv_array_len(m, mn, 1, 1, 4096, &an), "the sampler array at its own length is left alone");
+        CHECK(!vka_spv_array_len(m, mn, 0, 0, 16, &an), "no variable at that set: nothing changes");
+        CHECK(!vka_spv_array_len(m, 9, 1, 0, 16, &an), "a module cut short is refused");
+    }
+    {   // vka_spv_shuffle_xor (DroidPlay Core 8115593e): each shuffle a ShuffleXor by lane ^ index, the same lane read; a module without shuffles is left alone
+        size_t sn = sizeof SPV_SHX_COMP / 4, on = 0; int ns = 0; char e[256];
+        uint32_t *x = vka_spv_shuffle_xor(SPV_SHX_COMP, sn, &on, &ns, e, sizeof e);
+        CHECK(x, "the shuffles are not rewritten: %s", e);
+        if (x) {
+            CHECK(ns == 2 && count_op(x, on, 345) == 0 && count_op(x, on, 346) == count_op(SPV_SHX_COMP, sn, 346) + 2, "two shuffles made ShuffleXor (%d sites)", ns);
+            CHECK(count_op(x, on, 198) == count_op(SPV_SHX_COMP, sn, 198) + 2 && x[3] == SPV_SHX_COMP[3] + 4, "an xor and a lane load each, four new ids");
+            if (val) CHECK(validate(x, on, "shuffle xor"), "valid SPIR-V");
+            size_t on2 = 0; int ns2 = 0; e[0] = 1;
+            CHECK(!vka_spv_shuffle_xor(x, on, &on2, &ns2, e, sizeof e) && !e[0], "a module without shuffles: nothing to do");
+            free(x);
+        }
+        uint32_t *t = malloc(sizeof SPV_SHX_COMP); memcpy(t, SPV_SHX_COMP, sizeof SPV_SHX_COMP);
+        for (size_t i = 5; i < sn; i += t[i] >> 16) if ((t[i] & 0xffff) == 71 && t[i + 2] == 11 && t[i + 3] == 41) t[i + 3] = 40;   // the lane built-in renamed away
+        CHECK(!vka_spv_shuffle_xor(t, sn, &on, &ns, e, sizeof e) && e[0], "no lane built-in: refused with a reason");
+        free(t);
+    }
+    {   // vka_spv_shuffle_halves: the shuffles of lane (lane & -32) | k as two broadcasts and a select; the shuffle of a computed lane is left alone
+        size_t sn = sizeof SPV_SHH_COMP / 4, on = 0; int ns = 0; char e[256];
+        uint32_t *x = vka_spv_shuffle_halves(SPV_SHH_COMP, sn, &on, &ns, e, sizeof e);
+        CHECK(x, "the shuffles are not rewritten: %s", e);
+        if (x) {
+            CHECK(ns == 2 && count_op(x, on, 345) == 1 && count_op(x, on, 337) == 4 && count_op(x, on, 169) == count_op(SPV_SHH_COMP, sn, 169) + 2,
+                  "two shuffles made two broadcasts and a select each, the third left (%d sites)", ns);
+            int ballot = 0, lanes = 0;
+            for (size_t i = 5; i < on; i += x[i] >> 16) {
+                if ((x[i] & 0xffff) == 17 && x[i + 1] == 64) ballot = 1;
+                if ((x[i] & 0xffff) == 43 && (x[i + 3] == 5 || x[i + 3] == 37 || x[i + 3] == 32)) lanes++;
+            }
+            CHECK(ballot && lanes >= 3, "the GroupNonUniformBallot capability added (%d), the lanes 5, 37 and 32 as constants (%d)", ballot, lanes);
+            if (val) CHECK(validate(x, on, "shuffle halves"), "valid SPIR-V");
+            size_t on2 = 0; int ns2 = 0; e[0] = 1;
+            CHECK(!vka_spv_shuffle_halves(x, on, &on2, &ns2, e, sizeof e) && !e[0], "the rewritten module: nothing more to do");
+            free(x);
+        }
+        size_t on3 = 0; int ns3 = 0; e[0] = 1;
+        CHECK(!vka_spv_shuffle_halves(SPV_SHX_COMP, sizeof SPV_SHX_COMP / 4, &on3, &ns3, e, sizeof e) && !e[0], "shuffles of other lanes: nothing to do");
+    }
+    {   // vka_spv_exact_float: every float arithmetic result NoContraction once (the compute form of a mesh program; a depth prepass and its EQUAL colour pass)
+        const uint32_t *src = SPV_PFB_FRAG; size_t sn = sizeof SPV_PFB_FRAG / 4, on = 0; int ns = 0; char e[256];
+        static uint8_t ft[1 << 16]; memset(ft, 0, sizeof ft); int want = 0;   // float types, then the float arithmetic results the pass must decorate
+        for (size_t i = 5; i < sn; i += src[i] >> 16) {
+            uint32_t op = src[i] & 0xffff;
+            if (op == 22 && src[i + 1] < sizeof ft) ft[src[i + 1]] = 1;
+            else if ((op == 23 || op == 24) && src[i + 1] < sizeof ft && src[i + 2] < sizeof ft && ft[src[i + 2]]) ft[src[i + 1]] = 1;
+            else if ((op == 127 || op == 129 || op == 131 || op == 133 || op == 136 || op == 140 || op == 141 || (op >= 142 && op <= 146) || op == 148) && src[i + 1] < sizeof ft && ft[src[i + 1]]) want++;
+        }
+        uint32_t *x = vka_spv_exact_float(src, sn, &on, &ns, e, sizeof e);
+        CHECK(want > 0 && x && ns == want && on == sn + 3 * (size_t)want, "float results decorated: %d of %d (%s)", ns, want, e);
+        if (x) {
+            int dec = 0; for (size_t i = 5; i < on; i += x[i] >> 16) if ((x[i] & 0xffff) == 71 && (x[i] >> 16) == 3 && x[i + 2] == 42) dec++;
+            CHECK(dec >= want, "NoContraction decorations: %d for %d results", dec, want);
+            if (val) CHECK(validate(x, on, "exact float"), "valid SPIR-V");
+            size_t on2 = 0; int ns2 = 0; e[0] = 1;
+            CHECK(!vka_spv_exact_float(x, on, &on2, &ns2, e, sizeof e) && !e[0], "the rewritten module: nothing more to do");
+            free(x);
+        }
+        size_t on3 = 0; int ns3 = 0;
+        CHECK(!vka_spv_exact_float(src, 3, &on3, &ns3, e, sizeof e) && e[0], "not SPIR-V: refused with a reason");
+    }
+    printf("t_android_spvpatch: %s%s\n", g_fail ? "FAILED" : "ok", val ? "" : " (no spirv-val: structure only)");
+    return g_fail != 0;
+}
