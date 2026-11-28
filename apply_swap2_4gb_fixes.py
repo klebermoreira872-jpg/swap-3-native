@@ -178,4 +178,4 @@ if __name__ == '__main__':
     patch_exit_warnings()
     patch_nxlaunch()
     print("=== Patches Swap2-Native 4GB + PAC Rewriter V2 concluidos ===")
-    
+                            
