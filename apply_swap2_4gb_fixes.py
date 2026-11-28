@@ -1,7 +1,31 @@
 import os
 import re
 
-print("=== Aplicando patches Swap2-Native (Zelda OoT + Force No-PAC Loader + 3.6GiB RAM) ===")
+print("=== Aplicando patches Swap2-Native (Zelda OoT + Full PAC->RET Rewriter + 3.6GiB RAM) ===")
+
+PAC_REWRITER_C = """
+/* SWAP2_PAC_REWRITER: Reescreve RETAB/RETAA -> RET e PACIASP/AUTIASP/PACIBSP/AUTIBSP -> NOP para CPUs sem PAC (Unisoc UMS9230E) */
+static void pac_patch_text(module_t *m) {
+    uint32_t *code = (uint32_t *)m->base;
+    size_t n = (size_t)(m->text_end / 4);
+    unsigned nret = 0, npac = 0;
+    for (size_t i = 0; i < n; i++) {
+        uint32_t w = code[i];
+        if (w == 0xd65f0bffu || w == 0xd65f0fffu) { /* RETAA / RETAB -> RET */
+            code[i] = 0xd65f03c0u;
+            nret++;
+        } else if (w == 0xd503233fu || w == 0xd50323bfu || /* PACIASP / AUTIASP */
+                   w == 0xd503237fu || w == 0xd50323ffu || /* PACIBSP / AUTIBSP */
+                   w == 0xd503211fu || w == 0xd503219fu || /* PACIAZ / AUTIAZ */
+                   w == 0xd503215fu || w == 0xd50321dfu) { /* PACIBZ / AUTIBZ */
+            code[i] = 0xd503201fu; /* NOP */
+            npac++;
+        }
+    }
+    if (nret || npac)
+        LOG("%s: %u RETAB/RETAA rewritten to RET, %u PAC/AUT hints to NOP (host CPU has no PAC)", m->name, nret, npac);
+}
+"""
 
 def patch_memory_limits():
     count = 0
@@ -32,7 +56,7 @@ def patch_memory_limits():
                     count += 1
     print(f"[Swap2-4GB] Limites de RAM ajustados em {count} arquivos.")
 
-def patch_loader_no_pac():
+def patch_loader_pac():
     target = os.path.join('dm', 'host', 'loader.c')
     if not os.path.exists(target):
         print(f"[AVISO] {target} nao encontrado!")
@@ -41,16 +65,23 @@ def patch_loader_no_pac():
     with open(target, 'r', encoding='utf-8') as f:
         content = f.read()
 
-    old_check = 'if (dm_host_has_pac()) return;'
-    new_check = 'if (0 && dm_host_has_pac()) return; /* SWAP2_FORCE_NO_PAC: Unisoc UMS9230E fix */'
+    if 'SWAP2_PAC_REWRITER' in content:
+        print("[Swap2-4GB] loader.c ja possui pac_patch_text.")
+        return
 
-    if old_check in content:
-        content = content.replace(old_check, new_check, 1)
+    anchor_fn = 'static void map_image(module_t *m, const char *dir) {'
+    if anchor_fn in content:
+        content = content.replace(anchor_fn, PAC_REWRITER_C + '\n' + anchor_fn, 1)
+        # Chama pac_patch_text(m) imediatamente antes de selar a area de texto como PROT_READ | PROT_EXEC
+        content = content.replace(
+            'uint64_t rx = (m->text_end + 0x3FFF) & ~0x3FFFull;',
+            'pac_patch_text(m);\n        uint64_t rx = (m->text_end + 0x3FFF) & ~0x3FFFull;'
+        )
         with open(target, 'w', encoding='utf-8') as f:
             f.write(content)
-        print(f"[Swap2-4GB] pac_patch_text forcado com sucesso em {target}!")
+        print(f"[Swap2-4GB] pac_patch_text injetado com sucesso em {target}!")
     else:
-        print(f"[AVISO] '{old_check}' nao encontrado em {target}")
+        print(f"[ERRO] Nao foi possivel localizar map_image em {target}")
 
 def patch_readiness():
     target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
@@ -111,7 +142,7 @@ def patch_nxlaunch():
 
     anchor = 'g_env_set = 1;'
     swap2_env_block = """
-    /* SWAP2_4GB_PATCHED: Perfil 3.6GiB RAM + Mali-G57 + PanVK + Force No-PAC */
+    /* SWAP2_4GB_PATCHED: Perfil 3.6GiB RAM + Mali-G57 + PanVK + Full PAC Rewriter */
     unsetenv("DM_APP_POOL_MB");
     unsetenv("PANVK_DISABLE_MAP_MEMORY_PLACED");
     setenv("DM_VK_RAM_SAVER", "2", 1);
@@ -121,7 +152,7 @@ def patch_nxlaunch():
     setenv("DM_VK_IMG_CAP_MB", "192", 1);
     setenv("DM_VK_PLACE_PART_MB", "64", 1);
     setenv("DM_FPS_TARGET", "30", 1);
-    fprintf(stderr, "[nxlaunch] [Swap2-4GB] applied 3.6GiB Mali/PanVK + Force No-PAC profile\\n");
+    fprintf(stderr, "[nxlaunch] [Swap2-4GB] applied 3.6GiB Mali/PanVK + Full PAC Rewriter\\n");
     """
 
     if anchor in content:
@@ -132,9 +163,9 @@ def patch_nxlaunch():
 
 if __name__ == '__main__':
     patch_memory_limits()
-    patch_loader_no_pac()
+    patch_loader_pac()
     patch_readiness()
     patch_exit_warnings()
     patch_nxlaunch()
-    print("=== Patches Swap2-Native 4GB + Force No-PAC concluidos ===")
+    print("=== Patches Swap2-Native 4GB + PAC Rewriter concluidos ===")
     
