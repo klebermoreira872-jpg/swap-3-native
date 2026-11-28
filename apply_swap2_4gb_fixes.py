@@ -1,7 +1,7 @@
-﻿import os
+import os
 import re
 
-print("=== Aplicando patches Swap2-Native (Zelda OoT + 3.6GiB RAM + Mali-G57 + PanVK) ===")
+print("=== Aplicando patches Swap2-Native (Zelda OoT + No-PAC CPU Fix + 3.6GiB RAM) ===")
 
 def patch_memory_limits():
     count = 0
@@ -32,6 +32,33 @@ def patch_memory_limits():
                     count += 1
     print(f"[Swap2-4GB] Limites de RAM ajustados em {count} arquivos.")
 
+def patch_no_pac_cpu():
+    # Forca reescrita de instrucoes PAC (RETAB/RETAA/FiberImplByHorizon) em CPUs sem PAC (Unisoc UMS9230E)
+    count = 0
+    for root, dirs, files in os.walk('.'):
+        if '.git' in root or 'work' in root or 'build' in root:
+            continue
+        for f in files:
+            if f.endswith(('.c', '.h')):
+                path = os.path.join(root, f)
+                try:
+                    with open(path, 'r', encoding='utf-8') as file:
+                        content = file.read()
+                except Exception:
+                    continue
+
+                if 'host CPU has no PAC' in content or 'RETAB/RETAA' in content or 'AT_HWCAP' in content:
+                    orig = content
+                    # Forca has_pac = 0 / false onde o loader verifica suporte a Pointer Authentication
+                    content = re.sub(r'\b(bool|int)\s+(has_pac|cpu_has_pac|pac_supported)\s*=\s*[^;]+;', r'\1 \2 = 0;', content)
+                    content = re.sub(r'\b(has_pac|cpu_has_pac|pac_supported)\s*=\s*\([^;]+;', r'\1 = 0;', content)
+                    if content != orig:
+                        with open(path, 'w', encoding='utf-8') as file:
+                            file.write(content)
+                        print(f"[Swap2-4GB] No-PAC CPU fix aplicado em: {path}")
+                        count += 1
+    print(f"[Swap2-4GB] Arquivos de deteccao PAC atualizados: {count}")
+
 def patch_readiness():
     target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
     if not os.path.exists(target):
@@ -42,7 +69,6 @@ def patch_readiness():
     if 'SWAP2_4GB_READINESS' in content:
         return
 
-    # 1. Aceita >= 3.2 GiB no ram_gib
     old_line = 'boolean ok = have != null && compare(have, r.min) >= 0;'
     new_line = (
         'String reqMin = r.fact.equals("ram_gib") && compare(r.min, "3.2") > 0 ? "3.2" : r.min; '
@@ -53,7 +79,6 @@ def patch_readiness():
         content = content.replace(old_line, new_line, 1)
         content = content.replace('needs " + r.min', 'needs " + reqMin')
 
-    # 2. Remove alerta amarelo "Status on Android"
     old_status = 'static Check status(String status) {'
     new_status = 'static Check status(String status) { if (true) return null; /* SWAP2_STATUS_CLEAN */'
     if old_status in content:
@@ -61,7 +86,7 @@ def patch_readiness():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print("[Swap2-4GB] Readiness.java atualizado: RAM >= 3.2 GiB e Status limpo!")
+    print("[Swap2-4GB] Readiness.java atualizado!")
 
 def patch_exit_warnings():
     java_dir = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android')
@@ -79,7 +104,6 @@ def patch_exit_warnings():
             if content != orig:
                 with open(path, 'w', encoding='utf-8') as file:
                     file.write(content)
-                print(f"[Swap2-4GB] Alertas amarelos limpos em: {path}")
 
 def patch_nxlaunch():
     target = os.path.join('android', 'app', 'src', 'main', 'cpp', 'nxlaunch.c')
@@ -92,10 +116,9 @@ def patch_nxlaunch():
     if 'SWAP2_4GB_PATCHED' in content:
         return
 
-    # Injeta logo antes de g_env_set = 1, preservando o ajuste de graphics do Swap2-Native
     anchor = 'g_env_set = 1;'
     swap2_env_block = """
-    /* SWAP2_4GB_PATCHED: Perfil 3.6GiB RAM + Mali-G57 + PanVK sem quebrar ajustes do Swap2-Native */
+    /* SWAP2_4GB_PATCHED: Perfil 3.6GiB RAM + Mali-G57 + PanVK + No-PAC */
     unsetenv("DM_APP_POOL_MB");
     unsetenv("PANVK_DISABLE_MAP_MEMORY_PLACED");
     setenv("DM_VK_RAM_SAVER", "2", 1);
@@ -104,7 +127,8 @@ def patch_nxlaunch():
     setenv("DM_VK_TEX_SOFT", "0", 1);
     setenv("DM_VK_IMG_CAP_MB", "192", 1);
     setenv("DM_VK_PLACE_PART_MB", "64", 1);
-    fprintf(stderr, "[nxlaunch] [Swap2-4GB] applied 3.6GiB Mali/PanVK anti-OOM profile\\n");
+    setenv("DM_FPS_TARGET", "30", 1);
+    fprintf(stderr, "[nxlaunch] [Swap2-4GB] applied 3.6GiB Mali/PanVK + No-PAC profile\\n");
     """
 
     if anchor in content:
@@ -115,7 +139,9 @@ def patch_nxlaunch():
 
 if __name__ == '__main__':
     patch_memory_limits()
+    patch_no_pac_cpu()
     patch_readiness()
     patch_exit_warnings()
     patch_nxlaunch()
-    print("=== Patches Swap2-Native 4GB concluidos ===")
+    print("=== Patches Swap2-Native 4GB + No-PAC concluidos ===")
+                              
