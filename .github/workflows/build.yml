@@ -4,10 +4,10 @@ on:
   workflow_dispatch:
     inputs:
       games:
-        description: 'Title IDs para -PnxGames (Padrão: Zelda OoT)'
+        description: 'Title IDs para -PnxGames'
         default: '0400486024DEC000'
       label:
-        description: 'Nome do aplicativo no dispositivo'
+        description: 'Nome do aplicativo'
         default: 'Swap2 Native Zelda'
   push:
     branches: [main, master]
@@ -81,7 +81,7 @@ jobs:
         run: |
           mkdir -p "$WORK"
           zsh android/ondevice/build.sh "$WORK" all 2>&1 | tee "$WORK/ondevice-build.log"
-          test "${PIPESTATUS}" -eq 0
+          test "${PIPESTATUS[0]}" -eq 0
 
       - name: Check the stage
         run: |
@@ -120,3 +120,4 @@ jobs:
             work/*.log
             android/app/build/reports
           if-no-files-found: ignore
+          
