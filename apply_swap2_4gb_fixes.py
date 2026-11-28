@@ -71,25 +71,19 @@ def patch_loader_pac():
         print("[Swap2-4GB] loader.c ja possui pac_patch_text.")
         return
 
-    # Insere PAC_REWRITER_C logo antes de map_image (independente dos parametros da funcao)
-    new_content, num_fn = re.subn(
-        r'(\n[^\n]*\bmap_image\s*\([^)]*\)\s*\{)',
-        r'\n' + PAC_REWRITER_C + r'\1',
-        content,
-        count=1
-    )
-    if num_fn == 0:
-        # Fallback: insere apos o ultimo #include
-        new_content = re.sub(r'(#include[^\n]+\n)(?!#include)', r'\1' + PAC_REWRITER_C + '\n', content, count=1)
+    if '#include <sys/mman.h>' in content:
+        content = content.replace('#include <sys/mman.h>', '#include <sys/mman.h>\n' + PAC_REWRITER_C, 1)
+    else:
+        content = '#include <stdint.h>\n#include <stdio.h>\n' + PAC_REWRITER_C + '\n' + content
 
-    new_content = re.sub(
+    content = re.sub(
         r'mprotect\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]*PROT_EXEC[^)]*)\)',
         r'(pac_patch_text(\1, (uint64_t)(\2)), mprotect(\1, \2, \3))',
-        new_content
+        content
     )
 
     with open(target, 'w', encoding='utf-8') as f:
-        f.write(new_content)
+        f.write(content)
     print(f"[Swap2-4GB] pac_patch_text injetado com sucesso em {target}!")
 
 def patch_readiness():
@@ -177,4 +171,4 @@ if __name__ == '__main__':
     patch_exit_warnings()
     patch_nxlaunch()
     print("=== Patches Swap2-Native 4GB + PAC Rewriter concluidos ===")
-        
+            
