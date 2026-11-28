@@ -1,29 +1,30 @@
 import os
 import re
 
-print("=== Aplicando patches Swap2-Native (Zelda OoT + Full PAC->RET Rewriter + 3.6GiB RAM) ===")
+print("=== Aplicando patches Swap2-Native (Zelda OoT + Clean C PAC->RET Rewriter + 3.6GiB RAM) ===")
 
 PAC_REWRITER_C = """
-/* SWAP2_PAC_REWRITER: Reescreve RETAB/RETAA -> RET e PACIASP/AUTIASP/PACIBSP/AUTIBSP -> NOP para CPUs sem PAC (Unisoc UMS9230E) */
-static void pac_patch_text(module_t *m) {
-    uint32_t *code = (uint32_t *)m->base;
-    size_t n = (size_t)(m->text_end / 4);
+/* SWAP2_PAC_REWRITER: Reescreve RETAB/RETAA -> RET e PACIASP/AUTIASP/PACIBSP/AUTIBSP -> NOP */
+static void pac_patch_text(void *base_ptr, uint64_t byte_len) {
+    uint32_t *code = (uint32_t *)base_ptr;
+    size_t n = (size_t)(byte_len / 4);
     unsigned nret = 0, npac = 0;
     for (size_t i = 0; i < n; i++) {
         uint32_t w = code[i];
-        if (w == 0xd65f0bffu || w == 0xd65f0fffu) { /* RETAA / RETAB -> RET */
+        if (w == 0xd65f0bffu || w == 0xd65f0fffu) {
             code[i] = 0xd65f03c0u;
             nret++;
-        } else if (w == 0xd503233fu || w == 0xd50323bfu || /* PACIASP / AUTIASP */
-                   w == 0xd503237fu || w == 0xd50323ffu || /* PACIBSP / AUTIBSP */
-                   w == 0xd503211fu || w == 0xd503219fu || /* PACIAZ / AUTIAZ */
-                   w == 0xd503215fu || w == 0xd50321dfu) { /* PACIBZ / AUTIBZ */
-            code[i] = 0xd503201fu; /* NOP */
+        } else if (w == 0xd503233fu || w == 0xd50323bfu ||
+                   w == 0xd503237fu || w == 0xd50323ffu ||
+                   w == 0xd503211fu || w == 0xd503219fu ||
+                   w == 0xd503215fu || w == 0xd50321dfu) {
+            code[i] = 0xd503201fu;
             npac++;
         }
     }
-    if (nret || npac)
-        LOG("%s: %u RETAB/RETAA rewritten to RET, %u PAC/AUT hints to NOP (host CPU has no PAC)", m->name, nret, npac);
+    if (nret || npac) {
+        fprintf(stderr, "[dm] [Swap2-PAC] %u RETAB/RETAA -> RET, %u PAC/AUT -> NOP\\n", nret, npac);
+    }
 }
 """
 
@@ -72,10 +73,11 @@ def patch_loader_pac():
     anchor_fn = 'static void map_image(module_t *m, const char *dir) {'
     if anchor_fn in content:
         content = content.replace(anchor_fn, PAC_REWRITER_C + '\n' + anchor_fn, 1)
-        # Chama pac_patch_text(m) imediatamente antes de selar a area de texto como PROT_READ | PROT_EXEC
-        content = content.replace(
-            'uint64_t rx = (m->text_end + 0x3FFF) & ~0x3FFFull;',
-            'pac_patch_text(m);\n        uint64_t rx = (m->text_end + 0x3FFF) & ~0x3FFFull;'
+        # Injeta logo antes de qualquer mprotect que marque paginas como executaveis (PROT_EXEC)
+        content = re.sub(
+            r'(mprotect\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*[^;]*PROT_EXEC[^;]*\)\s*;)',
+            r'pac_patch_text(\2, (uint64_t)(\3));\n        \1',
+            content
         )
         with open(target, 'w', encoding='utf-8') as f:
             f.write(content)
@@ -168,4 +170,4 @@ if __name__ == '__main__':
     patch_exit_warnings()
     patch_nxlaunch()
     print("=== Patches Swap2-Native 4GB + PAC Rewriter concluidos ===")
-    
+                
