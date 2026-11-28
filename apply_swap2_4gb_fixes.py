@@ -5,7 +5,7 @@ print("=== Aplicando patches Swap2-Native (Zelda OoT + Clean C PAC->RET Rewriter
 
 PAC_REWRITER_C = """
 /* SWAP2_PAC_REWRITER: Reescreve RETAB/RETAA -> RET e PACIASP/AUTIASP/PACIBSP/AUTIBSP -> NOP */
-static void pac_patch_text(void *base_ptr, uint64_t byte_len) {
+static int pac_patch_text(void *base_ptr, uint64_t byte_len) {
     uint32_t *code = (uint32_t *)base_ptr;
     size_t n = (size_t)(byte_len / 4);
     unsigned nret = 0, npac = 0;
@@ -25,6 +25,7 @@ static void pac_patch_text(void *base_ptr, uint64_t byte_len) {
     if (nret || npac) {
         fprintf(stderr, "[dm] [Swap2-PAC] %u RETAB/RETAA -> RET, %u PAC/AUT -> NOP\\n", nret, npac);
     }
+    return 0;
 }
 """
 
@@ -73,10 +74,10 @@ def patch_loader_pac():
     anchor_fn = 'static void map_image(module_t *m, const char *dir) {'
     if anchor_fn in content:
         content = content.replace(anchor_fn, PAC_REWRITER_C + '\n' + anchor_fn, 1)
-        # Injeta logo antes de qualquer mprotect que marque paginas como executaveis (PROT_EXEC)
+        # Usa operador virgula dentro da expressao para funcionar mesmo dentro de if (mprotect(...))
         content = re.sub(
-            r'(mprotect\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*[^;]*PROT_EXEC[^;]*\)\s*;)',
-            r'pac_patch_text(\2, (uint64_t)(\3));\n        \1',
+            r'mprotect\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]*PROT_EXEC[^)]*)\)',
+            r'(pac_patch_text(\1, (uint64_t)(\2)), mprotect(\1, \2, \3))',
             content
         )
         with open(target, 'w', encoding='utf-8') as f:
