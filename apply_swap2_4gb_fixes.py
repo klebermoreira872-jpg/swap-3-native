@@ -1,10 +1,10 @@
 import os
 import re
 
-print("=== Aplicando patches Swap2-Native (Zelda OoT + Complete ARM64 PAC/HINT Rewriter V5 + 3.6GiB) ===")
+print("=== Aplicando patches Swap2-Native (Zelda OoT + Full ARM64 PAC/PACGA Rewriter V6 + 3.6GiB) ===")
 
 PAC_REWRITER_C = """
-/* SWAP2_PAC_REWRITER_V5: Reescreve 100% de FEAT_PAuth + HINTs (PACIA1716/AUTIA1716/XPACLRI/BTI) */
+/* SWAP2_PAC_REWRITER_V6: Reescreve 100% de FEAT_PAuth incluindo PACGA (0x9ac03000) e LDRAA/LDRAB */
 static int pac_patch_text(void *base_ptr, uint64_t byte_len) {
     uint32_t *code = (uint32_t *)base_ptr;
     size_t n = (size_t)(byte_len / 4);
@@ -20,6 +20,9 @@ static int pac_patch_text(void *base_ptr, uint64_t byte_len) {
         } else if ((w & 0xfefff800u) == 0xd61f0800u) { /* BRAA / BRAB -> BR Xn */
             code[i] = 0xd61f0000u | (w & 0x000003e0u);
             nbr++;
+        } else if ((w & 0xffe0fc00u) == 0x9ac03000u) { /* PACGA Xd, Xn, Xm -> EOR Xd, Xn, Xm */
+            code[i] = 0xca000000u | (w & 0x001f03ffu);
+            npac++;
         } else if (((w & 0xffff0000u) == 0xdac10000u && ((w >> 10) & 0x3fu) <= 0x13u) || /* PACIA..XPACD */
                    ((w & 0xfffffc1fu) == 0xd503201fu && ((w >> 5) & 0x1fu) >= 0x07u)) { /* XPACLRI, PACIA1716, AUTIA1716, PACIASP, AUTIASP, BTI */
             code[i] = 0xd503201fu; /* NOP */
@@ -27,7 +30,7 @@ static int pac_patch_text(void *base_ptr, uint64_t byte_len) {
         }
     }
     if (nret || npac || nbr) {
-        fprintf(stderr, "[dm] [Swap2-PAC-V5] %u RET, %u BR/BLR, %u PAC/HINT -> NOP\\n", nret, nbr, npac);
+        fprintf(stderr, "[dm] [Swap2-PAC-V6] %u RET, %u BR/BLR, %u PAC/PACGA -> patched\\n", nret, nbr, npac);
     }
     return 0;
 }
@@ -71,8 +74,8 @@ def patch_loader_pac():
     with open(target, 'r', encoding='utf-8') as f:
         content = f.read()
 
-    if 'SWAP2_PAC_REWRITER_V5' in content:
-        print("[Swap2-4GB] loader.c ja possui pac_patch_text v5.")
+    if 'SWAP2_PAC_REWRITER_V6' in content:
+        print("[Swap2-4GB] loader.c ja possui pac_patch_text v6.")
         return
 
     if '#include <sys/mman.h>' in content:
@@ -88,7 +91,7 @@ def patch_loader_pac():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print(f"[Swap2-4GB] pac_patch_text V5 injetado com sucesso em {target}!")
+    print(f"[Swap2-4GB] pac_patch_text V6 injetado com sucesso em {target}!")
 
 def patch_readiness():
     target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
@@ -149,7 +152,7 @@ def patch_nxlaunch():
 
     anchor = 'g_env_set = 1;'
     swap2_env_block = """
-    /* SWAP2_4GB_PATCHED: Perfil 3.6GiB RAM + Mali-G57 + PanVK + Complete PAC Rewriter V5 */
+    /* SWAP2_4GB_PATCHED: Perfil 3.6GiB RAM + Mali-G57 + PanVK + Full PAC/PACGA Rewriter V6 */
     unsetenv("DM_APP_POOL_MB");
     unsetenv("PANVK_DISABLE_MAP_MEMORY_PLACED");
     setenv("DM_VK_RAM_SAVER", "2", 1);
@@ -159,7 +162,7 @@ def patch_nxlaunch():
     setenv("DM_VK_IMG_CAP_MB", "192", 1);
     setenv("DM_VK_PLACE_PART_MB", "64", 1);
     setenv("DM_FPS_TARGET", "30", 1);
-    fprintf(stderr, "[nxlaunch] [Swap2-4GB] applied 3.6GiB Mali/PanVK + Complete PAC Rewriter V5\\n");
+    fprintf(stderr, "[nxlaunch] [Swap2-4GB] applied 3.6GiB Mali/PanVK + Full PAC/PACGA Rewriter V6\\n");
     """
 
     if anchor in content:
@@ -174,5 +177,5 @@ if __name__ == '__main__':
     patch_readiness()
     patch_exit_warnings()
     patch_nxlaunch()
-    print("=== Patches Swap2-Native 4GB + PAC Rewriter V5 concluidos ===")
-                
+    print("=== Patches Swap2-Native 4GB + PAC/PACGA Rewriter V6 concluidos ===")
+                                  
