@@ -71,20 +71,26 @@ def patch_loader_pac():
         print("[Swap2-4GB] loader.c ja possui pac_patch_text.")
         return
 
-    anchor_fn = 'static void map_image(module_t *m, const char *dir) {'
-    if anchor_fn in content:
-        content = content.replace(anchor_fn, PAC_REWRITER_C + '\n' + anchor_fn, 1)
-        # Usa operador virgula dentro da expressao para funcionar mesmo dentro de if (mprotect(...))
-        content = re.sub(
-            r'mprotect\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]*PROT_EXEC[^)]*)\)',
-            r'(pac_patch_text(\1, (uint64_t)(\2)), mprotect(\1, \2, \3))',
-            content
-        )
-        with open(target, 'w', encoding='utf-8') as f:
-            f.write(content)
-        print(f"[Swap2-4GB] pac_patch_text injetado com sucesso em {target}!")
-    else:
-        print(f"[ERRO] Nao foi possivel localizar map_image em {target}")
+    # Insere PAC_REWRITER_C logo antes de map_image (independente dos parametros da funcao)
+    new_content, num_fn = re.subn(
+        r'(\n[^\n]*\bmap_image\s*\([^)]*\)\s*\{)',
+        r'\n' + PAC_REWRITER_C + r'\1',
+        content,
+        count=1
+    )
+    if num_fn == 0:
+        # Fallback: insere apos o ultimo #include
+        new_content = re.sub(r'(#include[^\n]+\n)(?!#include)', r'\1' + PAC_REWRITER_C + '\n', content, count=1)
+
+    new_content = re.sub(
+        r'mprotect\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]*PROT_EXEC[^)]*)\)',
+        r'(pac_patch_text(\1, (uint64_t)(\2)), mprotect(\1, \2, \3))',
+        new_content
+    )
+
+    with open(target, 'w', encoding='utf-8') as f:
+        f.write(new_content)
+    print(f"[Swap2-4GB] pac_patch_text injetado com sucesso em {target}!")
 
 def patch_readiness():
     target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
@@ -171,4 +177,4 @@ if __name__ == '__main__':
     patch_exit_warnings()
     patch_nxlaunch()
     print("=== Patches Swap2-Native 4GB + PAC Rewriter concluidos ===")
-                
+        
