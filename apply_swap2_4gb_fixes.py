@@ -1,7 +1,7 @@
 import os
 import re
 
-print("=== Aplicando patches Swap2-Native (Zelda OoT + No-PAC CPU Fix + 3.6GiB RAM) ===")
+print("=== Aplicando patches Swap2-Native (Zelda OoT + Force No-PAC Loader + 3.6GiB RAM) ===")
 
 def patch_memory_limits():
     count = 0
@@ -32,32 +32,25 @@ def patch_memory_limits():
                     count += 1
     print(f"[Swap2-4GB] Limites de RAM ajustados em {count} arquivos.")
 
-def patch_no_pac_cpu():
-    # Forca reescrita de instrucoes PAC (RETAB/RETAA/FiberImplByHorizon) em CPUs sem PAC (Unisoc UMS9230E)
-    count = 0
-    for root, dirs, files in os.walk('.'):
-        if '.git' in root or 'work' in root or 'build' in root:
-            continue
-        for f in files:
-            if f.endswith(('.c', '.h')):
-                path = os.path.join(root, f)
-                try:
-                    with open(path, 'r', encoding='utf-8') as file:
-                        content = file.read()
-                except Exception:
-                    continue
+def patch_loader_no_pac():
+    target = os.path.join('dm', 'host', 'loader.c')
+    if not os.path.exists(target):
+        print(f"[AVISO] {target} nao encontrado!")
+        return
 
-                if 'host CPU has no PAC' in content or 'RETAB/RETAA' in content or 'AT_HWCAP' in content:
-                    orig = content
-                    # Forca has_pac = 0 / false onde o loader verifica suporte a Pointer Authentication
-                    content = re.sub(r'\b(bool|int)\s+(has_pac|cpu_has_pac|pac_supported)\s*=\s*[^;]+;', r'\1 \2 = 0;', content)
-                    content = re.sub(r'\b(has_pac|cpu_has_pac|pac_supported)\s*=\s*\([^;]+;', r'\1 = 0;', content)
-                    if content != orig:
-                        with open(path, 'w', encoding='utf-8') as file:
-                            file.write(content)
-                        print(f"[Swap2-4GB] No-PAC CPU fix aplicado em: {path}")
-                        count += 1
-    print(f"[Swap2-4GB] Arquivos de deteccao PAC atualizados: {count}")
+    with open(target, 'r', encoding='utf-8') as f:
+        content = f.read()
+
+    old_check = 'if (dm_host_has_pac()) return;'
+    new_check = 'if (0 && dm_host_has_pac()) return; /* SWAP2_FORCE_NO_PAC: Unisoc UMS9230E fix */'
+
+    if old_check in content:
+        content = content.replace(old_check, new_check, 1)
+        with open(target, 'w', encoding='utf-8') as f:
+            f.write(content)
+        print(f"[Swap2-4GB] pac_patch_text forcado com sucesso em {target}!")
+    else:
+        print(f"[AVISO] '{old_check}' nao encontrado em {target}")
 
 def patch_readiness():
     target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
@@ -118,7 +111,7 @@ def patch_nxlaunch():
 
     anchor = 'g_env_set = 1;'
     swap2_env_block = """
-    /* SWAP2_4GB_PATCHED: Perfil 3.6GiB RAM + Mali-G57 + PanVK + No-PAC */
+    /* SWAP2_4GB_PATCHED: Perfil 3.6GiB RAM + Mali-G57 + PanVK + Force No-PAC */
     unsetenv("DM_APP_POOL_MB");
     unsetenv("PANVK_DISABLE_MAP_MEMORY_PLACED");
     setenv("DM_VK_RAM_SAVER", "2", 1);
@@ -128,7 +121,7 @@ def patch_nxlaunch():
     setenv("DM_VK_IMG_CAP_MB", "192", 1);
     setenv("DM_VK_PLACE_PART_MB", "64", 1);
     setenv("DM_FPS_TARGET", "30", 1);
-    fprintf(stderr, "[nxlaunch] [Swap2-4GB] applied 3.6GiB Mali/PanVK + No-PAC profile\\n");
+    fprintf(stderr, "[nxlaunch] [Swap2-4GB] applied 3.6GiB Mali/PanVK + Force No-PAC profile\\n");
     """
 
     if anchor in content:
@@ -139,9 +132,9 @@ def patch_nxlaunch():
 
 if __name__ == '__main__':
     patch_memory_limits()
-    patch_no_pac_cpu()
+    patch_loader_no_pac()
     patch_readiness()
     patch_exit_warnings()
     patch_nxlaunch()
-    print("=== Patches Swap2-Native 4GB + No-PAC concluidos ===")
-                              
+    print("=== Patches Swap2-Native 4GB + Force No-PAC concluidos ===")
+    
