@@ -1,7 +1,7 @@
 import os
 import re
 
-print("=== Aplicando patches Swap2-Native V8 (Zelda OoT + No Hang Exit + Fast Mali-G57 + 3.6GiB) ===")
+print("=== Aplicando patches Swap2-Native V9 (Zelda OoT + Ultra Low-Swap 3.6GiB + Full PAC) ===")
 
 PAC_REWRITER_C = """
 /* SWAP2_PAC_REWRITER_V6: Reescreve 100% de FEAT_PAuth incluindo PACGA (0x9ac03000) */
@@ -59,11 +59,16 @@ def patch_memory_limits():
                 content = re.sub(r'(\|ram_gib\|)\s*10(\.0)?\s*(\|)', r'\g<1>3.2\3', content)
                 content = re.sub(r'(ram_gib\s+10(\.0)?)', 'ram_gib 3.2', content)
 
+                # Reduz limites de cache de imagem de 1280/512 MB para 160 MB no perfil low-RAM
+                if f.endswith(('.c', '.h', '.java')):
+                    content = content.replace('DM_VK_LOW_RAM_IMG_MAX_MB=1280', 'DM_VK_LOW_RAM_IMG_MAX_MB=160')
+                    content = content.replace('"1280"', '"160"')
+
                 if content != orig:
                     with open(path, 'w', encoding='utf-8') as file:
                         file.write(content)
                     count += 1
-    print(f"[Swap2-V8] Limites de RAM ajustados em {count} arquivos.")
+    print(f"[Swap2-V9] Limites de RAM e cache ajustados em {count} arquivos.")
 
 def patch_loader_pac():
     target = os.path.join('dm', 'host', 'loader.c')
@@ -89,7 +94,7 @@ def patch_loader_pac():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print(f"[Swap2-V8] pac_patch_text V6 injetado em {target}!")
+    print(f"[Swap2-V9] pac_patch_text V6 injetado em {target}!")
 
 def patch_readiness():
     target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
@@ -118,7 +123,7 @@ def patch_readiness():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print("[Swap2-V8] Readiness.java atualizado!")
+    print("[Swap2-V9] Readiness.java atualizado!")
 
 def patch_exit_warnings():
     java_dir = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android')
@@ -145,16 +150,18 @@ def patch_nxlaunch():
     with open(target, 'r', encoding='utf-8') as f:
         content = f.read()
 
-    if 'SWAP2_V8_PATCHED' in content:
+    if 'SWAP2_V9_PATCHED' in content:
         return
 
     anchor = 'g_env_set = 1;'
     swap2_env_block = """
-    /* SWAP2_V8_PATCHED: Evita saida no GPU hang de 6s, desliga DLSS/NDSR pesado e baixa resolucao para Mali-G57 */
+    /* SWAP2_V9_PATCHED: Ultra Low-Swap 3.6GiB + PSO_ASYNC=0 + No Hang Exit */
     unsetenv("DM_APP_POOL_MB");
     unsetenv("PANVK_DISABLE_MAP_MEMORY_PLACED");
     setenv("DM_VK_HANG_EXIT", "0", 1);
     setenv("DM_VK_HANG_MS", "60000", 1);
+    setenv("DM_VK_PSO_ASYNC", "0", 1);
+    setenv("DM_VK_PSO_SLOTS", "1", 1);
     setenv("DM_VK_DLSS", "0", 1);
     setenv("DM_VK_NDSR", "0", 1);
     setenv("DM_VK_FSR", "0", 1);
@@ -166,19 +173,19 @@ def patch_nxlaunch():
     setenv("DM_MEM_FILEBACK", "1", 1);
     setenv("DM_FORCE_LOW_RAM", "1", 1);
     setenv("DM_VK_TEX_SOFT", "0", 1);
-    setenv("DM_VK_IMG_CAP_MB", "192", 1);
-    setenv("DM_VK_LOW_RAM_IMG_MAX_MB", "192", 1);
-    setenv("DM_VK_PLACE_PART_MB", "32", 1);
-    setenv("DM_VK_LOW_RAM_PART_MB", "32", 1);
+    setenv("DM_VK_IMG_CAP_MB", "160", 1);
+    setenv("DM_VK_LOW_RAM_IMG_MAX_MB", "160", 1);
+    setenv("DM_VK_PLACE_PART_MB", "16", 1);
+    setenv("DM_VK_LOW_RAM_PART_MB", "16", 1);
     setenv("DM_FPS_TARGET", "30", 1);
-    fprintf(stderr, "[nxlaunch] [Swap2-V8] applied anti-hang + fast Mali-G57 profile\\n");
+    fprintf(stderr, "[nxlaunch] [Swap2-V9] applied ultra low-swap 3.6GiB profile\\n");
     """
 
     if anchor in content:
         content = content.replace(anchor, swap2_env_block + '\n    ' + anchor, 1)
         with open(target, 'w', encoding='utf-8') as f:
             f.write(content)
-        print(f"[Swap2-V8] Flags injetadas em {target}!")
+        print(f"[Swap2-V9] Flags injetadas em {target}!")
 
 if __name__ == '__main__':
     patch_memory_limits()
@@ -186,5 +193,4 @@ if __name__ == '__main__':
     patch_readiness()
     patch_exit_warnings()
     patch_nxlaunch()
-    print("=== Patches Swap2-Native V8 concluidos ===")
-    
+    print("=== Patches Swap2-Native V9 concluidos ===")
