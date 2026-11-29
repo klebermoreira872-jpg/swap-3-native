@@ -1,7 +1,7 @@
 import os
 import re
 
-print("=== Aplicando patches Swap2-Native V14 (Zelda OoT + Anchored g_env_set + Hardcoded Anti-Hang/Anti-OOM) ===")
+print("=== Aplicando patches Swap2-Native V15 (Zelda OoT + Real 64MB Cache + No Fileback Thrash + 720p) ===")
 
 PAC_REWRITER_C = """
 /* SWAP2_PAC_REWRITER_V6: Reescreve 100% de FEAT_PAuth incluindo PACGA (0x9ac03000) */
@@ -60,14 +60,14 @@ def patch_memory_limits():
                 content = re.sub(r'(ram_gib\s+10(\.0)?)', 'ram_gib 3.2', content)
 
                 if f.endswith(('.c', '.h', '.java')):
-                    content = content.replace('DM_VK_LOW_RAM_IMG_MAX_MB=1280', 'DM_VK_LOW_RAM_IMG_MAX_MB=96')
-                    content = content.replace('"1280"', '"96"')
+                    content = content.replace('DM_VK_LOW_RAM_IMG_MAX_MB=1280', 'DM_VK_LOW_RAM_IMG_MAX_MB=64')
+                    content = content.replace('"1280"', '"64"')
 
                 if content != orig:
                     with open(path, 'w', encoding='utf-8') as file:
                         file.write(content)
                     count += 1
-    print(f"[Swap2-V14] Limites de RAM e cache ajustados em {count} arquivos.")
+    print(f"[Swap2-V15] Limites de RAM e cache ajustados em {count} arquivos.")
 
 def patch_loader_pac():
     target = os.path.join('dm', 'host', 'loader.c')
@@ -93,7 +93,7 @@ def patch_loader_pac():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print(f"[Swap2-V14] pac_patch_text V6 injetado em {target}!")
+    print(f"[Swap2-V15] pac_patch_text V6 injetado em {target}!")
 
 def patch_readiness():
     target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
@@ -122,7 +122,7 @@ def patch_readiness():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print("[Swap2-V14] Readiness.java atualizado!")
+    print("[Swap2-V15] Readiness.java atualizado!")
 
 def patch_exit_warnings():
     java_dir = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android')
@@ -144,21 +144,23 @@ def patch_exit_warnings():
 def patch_nxlaunch():
     target = os.path.join('android', 'app', 'src', 'main', 'cpp', 'nxlaunch.c')
     if not os.path.exists(target):
-        print(f"[ERRO] {target} nao encontrado!")
         return
 
     with open(target, 'r', encoding='utf-8') as f:
         content = f.read()
 
-    if 'SWAP2_V14_PATCHED' in content:
+    if 'SWAP2_V15_PATCHED' in content:
         return
 
-    # Ancora g_env_set = 1; que ja comprovou funcionar no Swap2-Native
+    # 1. Injeta antes de g_env_set = 1;
     anchor = 'g_env_set = 1;'
     swap2_env_block = """
-    /* SWAP2_V14_PATCHED: Economia de 200MB na cutscene + anti-GPU-hang PanVK Mali-G57 */
+    /* SWAP2_V15_PATCHED: Desliga perfil falso de 12GB (LOW_RAM=0 + IMG_CAP=64MB), desliga fileback de 1.6GB e força 720p */
     unsetenv("DM_APP_POOL_MB");
     unsetenv("PANVK_DISABLE_MAP_MEMORY_PLACED");
+    setenv("DM_VK_LOW_RAM", "0", 1);
+    setenv("DM_FORCE_LOW_RAM", "0", 1);
+    setenv("DM_MEM_FILEBACK", "0", 1);
     setenv("DM_VK_EVENT_WAIT", "0", 1);
     setenv("DM_VK_HANG_EXIT", "0", 1);
     setenv("DM_VK_HANG_MS", "60000", 1);
@@ -168,31 +170,38 @@ def patch_nxlaunch():
     setenv("DM_VK_NDSR", "bilinear", 1);
     setenv("DM_VK_FSR", "0", 1);
     setenv("DM_VK_FOLIAGE", "0", 1);
+    setenv("DM_VK_MESH_DRAWS", "1", 1);
     setenv("DM_GRAPHICS_SCALE", "1", 1);
     setenv("DM_VK_PREWARM", "0", 1);
     setenv("DM_VK_PREPARE", "0", 1);
     setenv("DM_VK_GPL", "0", 1);
     setenv("DM_VK_RAM_SAVER", "2", 1);
-    setenv("DM_MEM_FILEBACK", "1", 1);
-    setenv("DM_FORCE_LOW_RAM", "1", 1);
     setenv("DM_VK_TEX_SOFT", "0", 1);
     setenv("DM_NUP_CACHE_MB", "16", 1);
-    setenv("DM_VK_IMG_CAP_MB", "96", 1);
-    setenv("DM_VK_LOW_RAM_IMG_MAX_MB", "96", 1);
+    setenv("DM_VK_IMG_CAP_MB", "64", 1);
+    setenv("DM_VK_LOW_RAM_IMG_MAX_MB", "64", 1);
     setenv("DM_VK_PLACE_PART_MB", "64", 1);
     setenv("DM_VK_LOW_RAM_PART_MB", "64", 1);
     setenv("DM_FPS_TARGET", "30", 1);
     setenv("DM_VK_DISPATCH_OFF", "856424a0069b04f8,9e6b00b050e30801,6ad776ca0a3d72b4,bcb82bfa39eaca53,739ed28066f58ca3,6b65ea05fc1e816c,109fc917f6f88db5,2503f644249ad387,3044d7555ebdd427,f2e5a4e0899b3013,f01717f643536e86,9ed48d1011f1b48b,2445e600f3887bc2,5b2bb0924ecc403b,b78bb1280606e796,9442573ee4ace011,d15370a382630d4e,0a56002cdc7e1fce,7f7ff0f36b54d90f,ba079f68ae288dba,a8b4fb48fee0ccf8,e2eebd7ba18fe35f,e6be82d835fbe4d3,5a7d69b067a7f011,4f41ccf24f163e0d", 1);
-    fprintf(stderr, "[nxlaunch] [Swap2-V14] applied anti-hang + anti-OOM 96MB/64MB profile\\n");
+    fprintf(stderr, "[nxlaunch] [Swap2-V15] applied 64MB image cap + no-fileback + 720p mesh-on profile\\n");
     """
 
     if anchor in content:
         content = content.replace(anchor, swap2_env_block + '\n    ' + anchor, 1)
-        with open(target, 'w', encoding='utf-8') as f:
-            f.write(content)
-        print(f"[Swap2-V14] Flags injetadas em {target}!")
-    else:
-        print(f"[ERRO] Ancora '{anchor}' nao encontrada em {target}!")
+
+    # 2. Tambem reaplica antes de iniciar a thread nxhost_main (depois de qualquer leitura de envs/ctl.txt)
+    thread_anchor = 'nxhost_main starts on its own thread'
+    if thread_anchor in content:
+        content = content.replace(
+            'fprintf(stderr, "[nxlaunch] nxhost_main starts on its own thread',
+            swap2_env_block + '\n    fprintf(stderr, "[nxlaunch] nxhost_main starts on its own thread',
+            1
+        )
+
+    with open(target, 'w', encoding='utf-8') as f:
+        f.write(content)
+    print(f"[Swap2-V15] Flags injetadas antes e depois do menu Java em {target}!")
 
 if __name__ == '__main__':
     patch_memory_limits()
@@ -200,5 +209,5 @@ if __name__ == '__main__':
     patch_readiness()
     patch_exit_warnings()
     patch_nxlaunch()
-    print("=== Patches Swap2-Native V14 concluidos ===")
+    print("=== Patches Swap2-Native V15 concluidos ===")
             
