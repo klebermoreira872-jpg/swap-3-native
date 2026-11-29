@@ -1,7 +1,7 @@
 import os
 import re
 
-print("=== Aplicando patches Swap2-Native V12 (Zelda OoT + Cutscene Anti-OOM 96MB + Foliage=0 + 3.6GiB) ===")
+print("=== Aplicando patches Swap2-Native V13 (Zelda OoT + Override Pos-Menu + 64MB Part + Anti-OOM) ===")
 
 PAC_REWRITER_C = """
 /* SWAP2_PAC_REWRITER_V6: Reescreve 100% de FEAT_PAuth incluindo PACGA (0x9ac03000) */
@@ -67,7 +67,7 @@ def patch_memory_limits():
                     with open(path, 'w', encoding='utf-8') as file:
                         file.write(content)
                     count += 1
-    print(f"[Swap2-V12] Limites de RAM e cache ajustados em {count} arquivos.")
+    print(f"[Swap2-V13] Limites de RAM e cache ajustados em {count} arquivos.")
 
 def patch_loader_pac():
     target = os.path.join('dm', 'host', 'loader.c')
@@ -93,7 +93,7 @@ def patch_loader_pac():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print(f"[Swap2-V12] pac_patch_text V6 injetado em {target}!")
+    print(f"[Swap2-V13] pac_patch_text V6 injetado em {target}!")
 
 def patch_readiness():
     target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
@@ -122,7 +122,7 @@ def patch_readiness():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print("[Swap2-V12] Readiness.java atualizado!")
+    print("[Swap2-V13] Readiness.java atualizado!")
 
 def patch_exit_warnings():
     java_dir = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android')
@@ -149,12 +149,13 @@ def patch_nxlaunch():
     with open(target, 'r', encoding='utf-8') as f:
         content = f.read()
 
-    if 'SWAP2_V12_PATCHED' in content:
+    if 'SWAP2_V13_PATCHED' in content:
         return
 
-    anchor = 'g_env_set = 1;'
+    # Injeta APOS o loop que aplica envs[] do menu Java, garantindo que DLSS=0, FSR=0 e 64MB part vencam!
+    anchor = 'if (nxhost_env_changed) nxhost_env_changed();'
     swap2_env_block = """
-    /* SWAP2_V12_PATCHED: Economia extra de 200MB na cutscene (IMG=96MB, NUP=32MB, FOLIAGE=0) */
+    /* SWAP2_V13_PATCHED: Aplicado APOS o loop de envs[] do Java para impedir DLSS=2/FSR=1 e liberar 200MB */
     unsetenv("DM_APP_POOL_MB");
     unsetenv("PANVK_DISABLE_MAP_MEMORY_PLACED");
     setenv("DM_VK_EVENT_WAIT", "0", 1);
@@ -174,21 +175,21 @@ def patch_nxlaunch():
     setenv("DM_MEM_FILEBACK", "1", 1);
     setenv("DM_FORCE_LOW_RAM", "1", 1);
     setenv("DM_VK_TEX_SOFT", "0", 1);
-    setenv("DM_NUP_CACHE_MB", "32", 1);
+    setenv("DM_NUP_CACHE_MB", "16", 1);
     setenv("DM_VK_IMG_CAP_MB", "96", 1);
     setenv("DM_VK_LOW_RAM_IMG_MAX_MB", "96", 1);
-    setenv("DM_VK_PLACE_PART_MB", "48", 1);
-    setenv("DM_VK_LOW_RAM_PART_MB", "48", 1);
+    setenv("DM_VK_PLACE_PART_MB", "64", 1);
+    setenv("DM_VK_LOW_RAM_PART_MB", "64", 1);
     setenv("DM_FPS_TARGET", "30", 1);
     setenv("DM_VK_DISPATCH_OFF", "856424a0069b04f8,9e6b00b050e30801,6ad776ca0a3d72b4,bcb82bfa39eaca53,739ed28066f58ca3,6b65ea05fc1e816c,109fc917f6f88db5,2503f644249ad387,3044d7555ebdd427,f2e5a4e0899b3013,f01717f643536e86,9ed48d1011f1b48b,2445e600f3887bc2,5b2bb0924ecc403b,b78bb1280606e796,9442573ee4ace011,d15370a382630d4e,0a56002cdc7e1fce,7f7ff0f36b54d90f,ba079f68ae288dba,a8b4fb48fee0ccf8,e2eebd7ba18fe35f,e6be82d835fbe4d3,5a7d69b067a7f011,4f41ccf24f163e0d", 1);
-    fprintf(stderr, "[nxlaunch] [Swap2-V12] applied cutscene anti-OOM 96MB + foliage=0 profile\\n");
+    fprintf(stderr, "[nxlaunch] [Swap2-V13] post-Java override: DLSS=0, FSR=0, IMG=96MB, PART=64MB\\n");
     """
 
     if anchor in content:
         content = content.replace(anchor, swap2_env_block + '\n    ' + anchor, 1)
         with open(target, 'w', encoding='utf-8') as f:
             f.write(content)
-        print(f"[Swap2-V12] Flags injetadas em {target}!")
+        print(f"[Swap2-V13] Flags injetadas APOS o loop Java em {target}!")
 
 if __name__ == '__main__':
     patch_memory_limits()
@@ -196,5 +197,5 @@ if __name__ == '__main__':
     patch_readiness()
     patch_exit_warnings()
     patch_nxlaunch()
-    print("=== Patches Swap2-Native V12 concluidos ===")
-                          
+    print("=== Patches Swap2-Native V13 concluidos ===")
+    
