@@ -1,7 +1,7 @@
 import os
 import re
 
-print("=== Aplicando patches Swap2-Native V16 (Zelda OoT + Bloqueio Real DLSS/FSR/2K + Handheld Mode) ===")
+print("=== Aplicando patches Swap2-Native V17 (Zelda OoT + Skip Heavy AV1 Movies + 64MB Cache) ===")
 
 PAC_REWRITER_C = """
 /* SWAP2_PAC_REWRITER_V6: Reescreve 100% de FEAT_PAuth incluindo PACGA (0x9ac03000) */
@@ -67,7 +67,7 @@ def patch_memory_limits():
                     with open(path, 'w', encoding='utf-8') as file:
                         file.write(content)
                     count += 1
-    print(f"[Swap2-V16] Limites de RAM e cache ajustados em {count} arquivos.")
+    print(f"[Swap2-V17] Limites de RAM e cache ajustados em {count} arquivos.")
 
 def patch_loader_pac():
     target = os.path.join('dm', 'host', 'loader.c')
@@ -93,7 +93,7 @@ def patch_loader_pac():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print(f"[Swap2-V16] pac_patch_text V6 injetado em {target}!")
+    print(f"[Swap2-V17] pac_patch_text V6 injetado em {target}!")
 
 def patch_readiness():
     target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
@@ -122,7 +122,7 @@ def patch_readiness():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print("[Swap2-V16] Readiness.java atualizado!")
+    print("[Swap2-V17] Readiness.java atualizado!")
 
 def patch_exit_warnings():
     java_dir = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android')
@@ -149,13 +149,15 @@ def patch_nxlaunch():
     with open(target, 'r', encoding='utf-8') as f:
         content = f.read()
 
-    if 'SWAP2_V16_PATCHED' in content:
+    if 'SWAP2_V17_PATCHED' in content:
         return
 
     swap2_env_block = """
-    /* SWAP2_V16_PATCHED: Sobrescreve DEPOIS do loop de envs[] do Java, forcando Handheld (sem 2K) e DLSS=0/FSR=0 */
+    /* SWAP2_V17_PATCHED: Mantem 64MB cache + desliga decodificacao pesada de filmes AV1 1080p (economiza ~400MB RAM) */
     unsetenv("DM_APP_POOL_MB");
     unsetenv("PANVK_DISABLE_MAP_MEMORY_PLACED");
+    setenv("DM_MOVIE", "0", 1);
+    setenv("DM_HLE_MOVIE", "0", 1);
     setenv("DM_OPMODE", "0", 1);
     setenv("DM_VK_LOW_RAM", "0", 1);
     setenv("DM_FORCE_LOW_RAM", "0", 1);
@@ -183,10 +185,9 @@ def patch_nxlaunch():
     setenv("DM_VK_LOW_RAM_PART_MB", "64", 1);
     setenv("DM_FPS_TARGET", "30", 1);
     setenv("DM_VK_DISPATCH_OFF", "856424a0069b04f8,9e6b00b050e30801,6ad776ca0a3d72b4,bcb82bfa39eaca53,739ed28066f58ca3,6b65ea05fc1e816c,109fc917f6f88db5,2503f644249ad387,3044d7555ebdd427,f2e5a4e0899b3013,f01717f643536e86,9ed48d1011f1b48b,2445e600f3887bc2,5b2bb0924ecc403b,b78bb1280606e796,9442573ee4ace011,d15370a382630d4e,0a56002cdc7e1fce,7f7ff0f36b54d90f,ba079f68ae288dba,a8b4fb48fee0ccf8,e2eebd7ba18fe35f,e6be82d835fbe4d3,5a7d69b067a7f011,4f41ccf24f163e0d", 1);
-    fprintf(stderr, "[nxlaunch] [Swap2-V16] enforced Handheld + DLSS=0/FSR=0 + 64MB cache\\n");
+    fprintf(stderr, "[nxlaunch] [Swap2-V17] applied skip-AV1-movies + 64MB cache profile\\n");
     """
 
-    # Injeta logo antes de 'window: given before the start' (que vem DEPOIS do loop de envs do Java!)
     win_anchor = 'window: given before the start'
     if win_anchor in content:
         content = content.replace(
@@ -199,7 +200,7 @@ def patch_nxlaunch():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print(f"[Swap2-V16] Flags injetadas DEPOIS do loop Java em {target}!")
+    print(f"[Swap2-V17] Flags injetadas em {target}!")
 
 if __name__ == '__main__':
     patch_memory_limits()
@@ -207,5 +208,5 @@ if __name__ == '__main__':
     patch_readiness()
     patch_exit_warnings()
     patch_nxlaunch()
-    print("=== Patches Swap2-Native V16 concluidos ===")
+    print("=== Patches Swap2-Native V17 concluidos ===")
     
