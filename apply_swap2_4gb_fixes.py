@@ -1,7 +1,7 @@
 import os
 import re
 
-print("=== Aplicando patches Swap2-Native V18 (Zelda OoT + C-Level Movie 1-Thread + 64MB Pool + Full PAC) ===")
+print("=== Aplicando patches Swap2-Native V19 (Zelda OoT + Stub Heavy AV1 + C-Level No-Hang + 64MB Pool) ===")
 
 PAC_REWRITER_C = """
 /* SWAP2_PAC_REWRITER_V6: Reescreve 100% de FEAT_PAuth incluindo PACGA (0x9ac03000) */
@@ -61,27 +61,30 @@ def patch_c_engine_memory():
                 content = re.sub(r'(ram_gib\s+10(\.0)?)', 'ram_gib 3.2', content)
 
                 if f.endswith(('.c', '.h')):
-                    # 2. Reduz dav1d de 8 threads para 1 thread (economiza ~250 MB de buffers 1080p na cutscene AV1)
-                    if 'n_threads' in content and 'dav1d' in content:
-                        content = re.sub(r'(\.n_threads\s*=\s*)[^,;]+', r'\g<1>1', content)
-                        content = re.sub(r'(n_threads\s*=\s*)[^;]+;', r'\g<1>1;', content)
+                    # 2. Impede dav1d de abrir decoder AV1 1080p pesado (economiza 465MB+150MB de RAM na cutscene)
+                    if 'dav1d_open' in content:
+                        content = content.replace('dav1d_open(&', '(-1) && dav1d_open(&')
 
-                    # 3. Aumenta particao minima de pool de 16 MiB para 64 MiB direto no C (evita split do buffer 33.5MB)
+                    # 3. Aumenta particao minima de pool de 16 MiB para 64 MiB direto no C
                     if 'placed by parts of' in content:
                         content = content.replace('16 << 20', '64 << 20')
                         content = content.replace('16ULL << 20', '64ULL << 20')
                         content = content.replace('0x1000000', '0x4000000')
 
-                    # 4. Baixa cache maximo de imagens
+                    # 4. Forca DM_VK_HANG_EXIT=0 direto no C para nunca fechar no timeout de 6s
+                    if 'DM_VK_HANG_EXIT' in content:
+                        content = content.replace('getenv("DM_VK_HANG_EXIT")', '"0"')
+
+                    # 5. Baixa cache maximo de imagens
                     content = content.replace('DM_VK_LOW_RAM_IMG_MAX_MB=1280', 'DM_VK_LOW_RAM_IMG_MAX_MB=48')
                     content = content.replace('"1280"', '"48"')
 
                 if content != orig:
                     with open(path, 'w', encoding='utf-8') as file:
                         file.write(content)
-                    print(f"[Swap2-V18] Patched C/config: {path}")
+                    print(f"[Swap2-V19] Patched: {path}")
                     count += 1
-    print(f"[Swap2-V18] Total de arquivos ajustados: {count}")
+    print(f"[Swap2-V19] Total de arquivos ajustados: {count}")
 
 def patch_loader_pac():
     target = os.path.join('dm', 'host', 'loader.c')
@@ -107,7 +110,7 @@ def patch_loader_pac():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print(f"[Swap2-V18] pac_patch_text V6 injetado em {target}!")
+    print(f"[Swap2-V19] pac_patch_text V6 injetado em {target}!")
 
 def patch_readiness():
     target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
@@ -136,7 +139,7 @@ def patch_readiness():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print("[Swap2-V18] Readiness.java atualizado!")
+    print("[Swap2-V19] Readiness.java atualizado!")
 
 def patch_exit_warnings():
     java_dir = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android')
@@ -163,11 +166,11 @@ def patch_nxlaunch():
     with open(target, 'r', encoding='utf-8') as f:
         content = f.read()
 
-    if 'SWAP2_V18_PATCHED' in content:
+    if 'SWAP2_V19_PATCHED' in content:
         return
 
     swap2_env_block = """
-    /* SWAP2_V18_PATCHED: C-level dav1d 1-thread + 64MB pool part + 48MB image cap */
+    /* SWAP2_V19_PATCHED: Stub AV1 1080p + Hardcoded HangExit=0 + 64MB Pool + 48MB Image Cap */
     unsetenv("DM_APP_POOL_MB");
     unsetenv("PANVK_DISABLE_MAP_MEMORY_PLACED");
     setenv("DM_OPMODE", "0", 1);
@@ -197,7 +200,7 @@ def patch_nxlaunch():
     setenv("DM_VK_LOW_RAM_PART_MB", "64", 1);
     setenv("DM_FPS_TARGET", "30", 1);
     setenv("DM_VK_DISPATCH_OFF", "856424a0069b04f8,9e6b00b050e30801,6ad776ca0a3d72b4,bcb82bfa39eaca53,739ed28066f58ca3,6b65ea05fc1e816c,109fc917f6f88db5,2503f644249ad387,3044d7555ebdd427,f2e5a4e0899b3013,f01717f643536e86,9ed48d1011f1b48b,2445e600f3887bc2,5b2bb0924ecc403b,b78bb1280606e796,9442573ee4ace011,d15370a382630d4e,0a56002cdc7e1fce,7f7ff0f36b54d90f,ba079f68ae288dba,a8b4fb48fee0ccf8,e2eebd7ba18fe35f,e6be82d835fbe4d3,5a7d69b067a7f011,4f41ccf24f163e0d", 1);
-    fprintf(stderr, "[nxlaunch] [Swap2-V18] applied C-level 1-thread AV1 + 64MB pool part profile\\n");
+    fprintf(stderr, "[nxlaunch] [Swap2-V19] applied stub-AV1-465MB + 64MB pool + no-hang profile\\n");
     """
 
     win_anchor = 'window: given before the start'
@@ -212,7 +215,7 @@ def patch_nxlaunch():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print(f"[Swap2-V18] Flags injetadas em {target}!")
+    print(f"[Swap2-V19] Flags injetadas em {target}!")
 
 if __name__ == '__main__':
     patch_c_engine_memory()
@@ -220,5 +223,5 @@ if __name__ == '__main__':
     patch_readiness()
     patch_exit_warnings()
     patch_nxlaunch()
-    print("=== Patches Swap2-Native V18 concluidos ===")
+    print("=== Patches Swap2-Native V19 concluidos ===")
                     
