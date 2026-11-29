@@ -1,7 +1,7 @@
 import os
 import re
 
-print("=== Aplicando patches Swap2-Native V7 (Zelda OoT + Anti-OOM Gameplay + Full PAC Rewriter) ===")
+print("=== Aplicando patches Swap2-Native V8 (Zelda OoT + No Hang Exit + Fast Mali-G57 + 3.6GiB) ===")
 
 PAC_REWRITER_C = """
 /* SWAP2_PAC_REWRITER_V6: Reescreve 100% de FEAT_PAuth incluindo PACGA (0x9ac03000) */
@@ -63,7 +63,7 @@ def patch_memory_limits():
                     with open(path, 'w', encoding='utf-8') as file:
                         file.write(content)
                     count += 1
-    print(f"[Swap2-V7] Limites de RAM ajustados em {count} arquivos.")
+    print(f"[Swap2-V8] Limites de RAM ajustados em {count} arquivos.")
 
 def patch_loader_pac():
     target = os.path.join('dm', 'host', 'loader.c')
@@ -89,7 +89,7 @@ def patch_loader_pac():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print(f"[Swap2-V7] pac_patch_text V6 injetado em {target}!")
+    print(f"[Swap2-V8] pac_patch_text V6 injetado em {target}!")
 
 def patch_readiness():
     target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
@@ -118,7 +118,7 @@ def patch_readiness():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print("[Swap2-V7] Readiness.java atualizado!")
+    print("[Swap2-V8] Readiness.java atualizado!")
 
 def patch_exit_warnings():
     java_dir = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android')
@@ -145,14 +145,20 @@ def patch_nxlaunch():
     with open(target, 'r', encoding='utf-8') as f:
         content = f.read()
 
-    if 'SWAP2_V7_PATCHED' in content:
+    if 'SWAP2_V8_PATCHED' in content:
         return
 
     anchor = 'g_env_set = 1;'
     swap2_env_block = """
-    /* SWAP2_V7_PATCHED: Desliga prewarm de 3671 shaders em background e reduz cache de 1280MB -> 192MB */
+    /* SWAP2_V8_PATCHED: Evita saida no GPU hang de 6s, desliga DLSS/NDSR pesado e baixa resolucao para Mali-G57 */
     unsetenv("DM_APP_POOL_MB");
     unsetenv("PANVK_DISABLE_MAP_MEMORY_PLACED");
+    setenv("DM_VK_HANG_EXIT", "0", 1);
+    setenv("DM_VK_HANG_MS", "60000", 1);
+    setenv("DM_VK_DLSS", "0", 1);
+    setenv("DM_VK_NDSR", "0", 1);
+    setenv("DM_VK_FSR", "0", 1);
+    setenv("DM_GRAPHICS_SCALE", "1", 1);
     setenv("DM_VK_PREWARM", "0", 1);
     setenv("DM_VK_PREPARE", "0", 1);
     setenv("DM_VK_GPL", "0", 1);
@@ -165,14 +171,14 @@ def patch_nxlaunch():
     setenv("DM_VK_PLACE_PART_MB", "32", 1);
     setenv("DM_VK_LOW_RAM_PART_MB", "32", 1);
     setenv("DM_FPS_TARGET", "30", 1);
-    fprintf(stderr, "[nxlaunch] [Swap2-V7] applied anti-OOM gameplay profile (PREWARM=0, IMG_MAX=192MB)\\n");
+    fprintf(stderr, "[nxlaunch] [Swap2-V8] applied anti-hang + fast Mali-G57 profile\\n");
     """
 
     if anchor in content:
         content = content.replace(anchor, swap2_env_block + '\n    ' + anchor, 1)
         with open(target, 'w', encoding='utf-8') as f:
             f.write(content)
-        print(f"[Swap2-V7] Flags injetadas em {target}!")
+        print(f"[Swap2-V8] Flags injetadas em {target}!")
 
 if __name__ == '__main__':
     patch_memory_limits()
@@ -180,5 +186,5 @@ if __name__ == '__main__':
     patch_readiness()
     patch_exit_warnings()
     patch_nxlaunch()
-    print("=== Patches Swap2-Native V7 concluidos ===")
-        
+    print("=== Patches Swap2-Native V8 concluidos ===")
+    
