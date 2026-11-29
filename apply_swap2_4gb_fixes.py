@@ -1,31 +1,31 @@
 import os
 import re
 
-print("=== Aplicando patches Swap2-Native (Zelda OoT + Full ARM64 PAC/PACGA Rewriter V6 + 3.6GiB) ===")
+print("=== Aplicando patches Swap2-Native V7 (Zelda OoT + Anti-OOM Gameplay + Full PAC Rewriter) ===")
 
 PAC_REWRITER_C = """
-/* SWAP2_PAC_REWRITER_V6: Reescreve 100% de FEAT_PAuth incluindo PACGA (0x9ac03000) e LDRAA/LDRAB */
+/* SWAP2_PAC_REWRITER_V6: Reescreve 100% de FEAT_PAuth incluindo PACGA (0x9ac03000) */
 static int pac_patch_text(void *base_ptr, uint64_t byte_len) {
     uint32_t *code = (uint32_t *)base_ptr;
     size_t n = (size_t)(byte_len / 4);
     unsigned nret = 0, npac = 0, nbr = 0;
     for (size_t i = 0; i < n; i++) {
         uint32_t w = code[i];
-        if (w == 0xd65f0bffu || w == 0xd65f0fffu) { /* RETAA / RETAB -> RET */
+        if (w == 0xd65f0bffu || w == 0xd65f0fffu) {
             code[i] = 0xd65f03c0u;
             nret++;
-        } else if ((w & 0xfefff800u) == 0xd63f0800u) { /* BLRAA / BLRAB -> BLR Xn */
+        } else if ((w & 0xfefff800u) == 0xd63f0800u) {
             code[i] = 0xd63f0000u | (w & 0x000003e0u);
             nbr++;
-        } else if ((w & 0xfefff800u) == 0xd61f0800u) { /* BRAA / BRAB -> BR Xn */
+        } else if ((w & 0xfefff800u) == 0xd61f0800u) {
             code[i] = 0xd61f0000u | (w & 0x000003e0u);
             nbr++;
-        } else if ((w & 0xffe0fc00u) == 0x9ac03000u) { /* PACGA Xd, Xn, Xm -> EOR Xd, Xn, Xm */
+        } else if ((w & 0xffe0fc00u) == 0x9ac03000u) {
             code[i] = 0xca000000u | (w & 0x001f03ffu);
             npac++;
-        } else if (((w & 0xffff0000u) == 0xdac10000u && ((w >> 10) & 0x3fu) <= 0x13u) || /* PACIA..XPACD */
-                   ((w & 0xfffffc1fu) == 0xd503201fu && ((w >> 5) & 0x1fu) >= 0x07u)) { /* XPACLRI, PACIA1716, AUTIA1716, PACIASP, AUTIASP, BTI */
-            code[i] = 0xd503201fu; /* NOP */
+        } else if (((w & 0xffff0000u) == 0xdac10000u && ((w >> 10) & 0x3fu) <= 0x13u) ||
+                   ((w & 0xfffffc1fu) == 0xd503201fu && ((w >> 5) & 0x1fu) >= 0x07u)) {
+            code[i] = 0xd503201fu;
             npac++;
         }
     }
@@ -63,19 +63,17 @@ def patch_memory_limits():
                     with open(path, 'w', encoding='utf-8') as file:
                         file.write(content)
                     count += 1
-    print(f"[Swap2-4GB] Limites de RAM ajustados em {count} arquivos.")
+    print(f"[Swap2-V7] Limites de RAM ajustados em {count} arquivos.")
 
 def patch_loader_pac():
     target = os.path.join('dm', 'host', 'loader.c')
     if not os.path.exists(target):
-        print(f"[AVISO] {target} nao encontrado!")
         return
 
     with open(target, 'r', encoding='utf-8') as f:
         content = f.read()
 
     if 'SWAP2_PAC_REWRITER_V6' in content:
-        print("[Swap2-4GB] loader.c ja possui pac_patch_text v6.")
         return
 
     if '#include <sys/mman.h>' in content:
@@ -91,7 +89,7 @@ def patch_loader_pac():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print(f"[Swap2-4GB] pac_patch_text V6 injetado com sucesso em {target}!")
+    print(f"[Swap2-V7] pac_patch_text V6 injetado em {target}!")
 
 def patch_readiness():
     target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
@@ -120,7 +118,7 @@ def patch_readiness():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print("[Swap2-4GB] Readiness.java atualizado!")
+    print("[Swap2-V7] Readiness.java atualizado!")
 
 def patch_exit_warnings():
     java_dir = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android')
@@ -147,29 +145,34 @@ def patch_nxlaunch():
     with open(target, 'r', encoding='utf-8') as f:
         content = f.read()
 
-    if 'SWAP2_4GB_PATCHED' in content:
+    if 'SWAP2_V7_PATCHED' in content:
         return
 
     anchor = 'g_env_set = 1;'
     swap2_env_block = """
-    /* SWAP2_4GB_PATCHED: Perfil 3.6GiB RAM + Mali-G57 + PanVK + Full PAC/PACGA Rewriter V6 */
+    /* SWAP2_V7_PATCHED: Desliga prewarm de 3671 shaders em background e reduz cache de 1280MB -> 192MB */
     unsetenv("DM_APP_POOL_MB");
     unsetenv("PANVK_DISABLE_MAP_MEMORY_PLACED");
+    setenv("DM_VK_PREWARM", "0", 1);
+    setenv("DM_VK_PREPARE", "0", 1);
+    setenv("DM_VK_GPL", "0", 1);
     setenv("DM_VK_RAM_SAVER", "2", 1);
     setenv("DM_MEM_FILEBACK", "1", 1);
     setenv("DM_FORCE_LOW_RAM", "1", 1);
     setenv("DM_VK_TEX_SOFT", "0", 1);
     setenv("DM_VK_IMG_CAP_MB", "192", 1);
-    setenv("DM_VK_PLACE_PART_MB", "64", 1);
+    setenv("DM_VK_LOW_RAM_IMG_MAX_MB", "192", 1);
+    setenv("DM_VK_PLACE_PART_MB", "32", 1);
+    setenv("DM_VK_LOW_RAM_PART_MB", "32", 1);
     setenv("DM_FPS_TARGET", "30", 1);
-    fprintf(stderr, "[nxlaunch] [Swap2-4GB] applied 3.6GiB Mali/PanVK + Full PAC/PACGA Rewriter V6\\n");
+    fprintf(stderr, "[nxlaunch] [Swap2-V7] applied anti-OOM gameplay profile (PREWARM=0, IMG_MAX=192MB)\\n");
     """
 
     if anchor in content:
         content = content.replace(anchor, swap2_env_block + '\n    ' + anchor, 1)
         with open(target, 'w', encoding='utf-8') as f:
             f.write(content)
-        print(f"[Swap2-4GB] Flags injetadas em {target}!")
+        print(f"[Swap2-V7] Flags injetadas em {target}!")
 
 if __name__ == '__main__':
     patch_memory_limits()
@@ -177,5 +180,5 @@ if __name__ == '__main__':
     patch_readiness()
     patch_exit_warnings()
     patch_nxlaunch()
-    print("=== Patches Swap2-Native 4GB + PAC/PACGA Rewriter V6 concluidos ===")
-                                  
+    print("=== Patches Swap2-Native V7 concluidos ===")
+        
