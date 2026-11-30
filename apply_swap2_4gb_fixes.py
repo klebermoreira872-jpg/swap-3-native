@@ -1,7 +1,7 @@
 import os
 import re
 
-print("=== Aplicando patches Swap2-Native V21 (Zelda OoT + Safe dav1d_open Stub + 64MB Pool + No-Hang) ===")
+print("=== Aplicando patches Swap2-Native V22 (Zelda OoT + Hardcoded C HangExit=0 + EventWait=0) ===")
 
 PAC_REWRITER_C = """
 /* SWAP2_PAC_REWRITER_V6: Reescreve 100% de FEAT_PAuth incluindo PACGA (0x9ac03000) */
@@ -51,7 +51,6 @@ def patch_c_engine_memory():
                     continue
 
                 orig = content
-                # 1. Requisitos de RAM
                 content = content.replace('10 GiB', '3.2 GiB')
                 content = content.replace('10GiB', '3.2GiB')
                 content = content.replace('6-8 GB', '2-3 GB')
@@ -61,30 +60,25 @@ def patch_c_engine_memory():
                 content = re.sub(r'(ram_gib\s+10(\.0)?)', 'ram_gib 3.2', content)
 
                 if f.endswith(('.c', '.h')):
-                    # 2. Bloqueia apenas a chamada dav1d_open( fora de third_party
-                    if 'dav1d_open(' in content:
-                        content = re.sub(r'\bdav1d_open\s*\(', '(-1) && dav1d_open(', content)
+                    # Impede o host de sair no GPU hang de 6s direto no C
+                    content = content.replace('GPU hang: the host exits', 'GPU hang: host stays alive (Swap2-V22)')
+                    content = re.sub(r'\b(hang_exit)\s*=\s*1\b', r'\1 = 0', content)
+                    content = re.sub(r'\b(event_wait)\s*=\s*1\b', r'\1 = 0', content)
 
-                    # 3. Aumenta particao minima de pool de 16 MiB para 64 MiB direto no C
                     if 'placed by parts of' in content:
                         content = content.replace('16 << 20', '64 << 20')
                         content = content.replace('16ULL << 20', '64ULL << 20')
                         content = content.replace('0x1000000', '0x4000000')
 
-                    # 4. Forca DM_VK_HANG_EXIT=0 direto no C para nunca fechar no timeout de 6s
-                    if 'DM_VK_HANG_EXIT' in content:
-                        content = content.replace('getenv("DM_VK_HANG_EXIT")', '"0"')
-
-                    # 5. Baixa cache maximo de imagens
-                    content = content.replace('DM_VK_LOW_RAM_IMG_MAX_MB=1280', 'DM_VK_LOW_RAM_IMG_MAX_MB=48')
-                    content = content.replace('"1280"', '"48"')
+                    content = content.replace('DM_VK_LOW_RAM_IMG_MAX_MB=1280', 'DM_VK_LOW_RAM_IMG_MAX_MB=64')
+                    content = content.replace('"1280"', '"64"')
 
                 if content != orig:
                     with open(path, 'w', encoding='utf-8') as file:
                         file.write(content)
-                    print(f"[Swap2-V21] Patched: {path}")
+                    print(f"[Swap2-V22] Patched: {path}")
                     count += 1
-    print(f"[Swap2-V21] Total de arquivos ajustados: {count}")
+    print(f"[Swap2-V22] Total de arquivos ajustados: {count}")
 
 def patch_loader_pac():
     target = os.path.join('dm', 'host', 'loader.c')
@@ -110,7 +104,7 @@ def patch_loader_pac():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print(f"[Swap2-V21] pac_patch_text V6 injetado em {target}!")
+    print(f"[Swap2-V22] pac_patch_text V6 injetado em {target}!")
 
 def patch_readiness():
     target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
@@ -139,7 +133,7 @@ def patch_readiness():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print("[Swap2-V21] Readiness.java atualizado!")
+    print("[Swap2-V22] Readiness.java atualizado!")
 
 def patch_exit_warnings():
     java_dir = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android')
@@ -166,56 +160,34 @@ def patch_nxlaunch():
     with open(target, 'r', encoding='utf-8') as f:
         content = f.read()
 
-    if 'SWAP2_V21_PATCHED' in content:
+    if 'SWAP2_V22_PATCHED' in content:
         return
 
     swap2_env_block = """
-    /* SWAP2_V21_PATCHED: Safe dav1d_open stub + Hardcoded HangExit=0 + 64MB Pool + 48MB Image Cap */
+    /* SWAP2_V22_PATCHED: Hardcoded C hang_exit=0 + event_wait=0 + 64MB pool */
     unsetenv("DM_APP_POOL_MB");
     unsetenv("PANVK_DISABLE_MAP_MEMORY_PLACED");
-    setenv("DM_OPMODE", "0", 1);
-    setenv("DM_VK_LOW_RAM", "0", 1);
-    setenv("DM_FORCE_LOW_RAM", "0", 1);
-    setenv("DM_MEM_FILEBACK", "0", 1);
     setenv("DM_VK_EVENT_WAIT", "0", 1);
     setenv("DM_VK_HANG_EXIT", "0", 1);
     setenv("DM_VK_HANG_MS", "60000", 1);
     setenv("DM_VK_PSO_ASYNC", "0", 1);
-    setenv("DM_VK_PSO_SLOTS", "1", 1);
     setenv("DM_VK_DLSS", "0", 1);
     setenv("DM_VK_NDSR", "bilinear", 1);
     setenv("DM_VK_FSR", "0", 1);
     setenv("DM_VK_FOLIAGE", "0", 1);
-    setenv("DM_VK_MESH_DRAWS", "1", 1);
-    setenv("DM_GRAPHICS_SCALE", "1", 1);
-    setenv("DM_VK_PREWARM", "0", 1);
-    setenv("DM_VK_PREPARE", "0", 1);
-    setenv("DM_VK_GPL", "0", 1);
-    setenv("DM_VK_RAM_SAVER", "2", 1);
-    setenv("DM_VK_TEX_SOFT", "0", 1);
-    setenv("DM_NUP_CACHE_MB", "16", 1);
-    setenv("DM_VK_IMG_CAP_MB", "48", 1);
-    setenv("DM_VK_LOW_RAM_IMG_MAX_MB", "48", 1);
+    setenv("DM_VK_IMG_CAP_MB", "64", 1);
     setenv("DM_VK_PLACE_PART_MB", "64", 1);
-    setenv("DM_VK_LOW_RAM_PART_MB", "64", 1);
     setenv("DM_FPS_TARGET", "30", 1);
     setenv("DM_VK_DISPATCH_OFF", "856424a0069b04f8,9e6b00b050e30801,6ad776ca0a3d72b4,bcb82bfa39eaca53,739ed28066f58ca3,6b65ea05fc1e816c,109fc917f6f88db5,2503f644249ad387,3044d7555ebdd427,f2e5a4e0899b3013,f01717f643536e86,9ed48d1011f1b48b,2445e600f3887bc2,5b2bb0924ecc403b,b78bb1280606e796,9442573ee4ace011,d15370a382630d4e,0a56002cdc7e1fce,7f7ff0f36b54d90f,ba079f68ae288dba,a8b4fb48fee0ccf8,e2eebd7ba18fe35f,e6be82d835fbe4d3,5a7d69b067a7f011,4f41ccf24f163e0d", 1);
-    fprintf(stderr, "[nxlaunch] [Swap2-V21] applied safe dav1d_open stub + 64MB pool + no-hang profile\\n");
+    fprintf(stderr, "[nxlaunch] [Swap2-V22] applied C-level hang_exit=0 + event_wait=0\\n");
     """
 
-    win_anchor = 'window: given before the start'
-    if win_anchor in content:
-        content = content.replace(
-            'fprintf(stderr, "[nxlaunch] window: given before the start',
-            swap2_env_block + '\n    fprintf(stderr, "[nxlaunch] window: given before the start',
-            1
-        )
-    elif 'g_env_set = 1;' in content:
+    if 'g_env_set = 1;' in content:
         content = content.replace('g_env_set = 1;', swap2_env_block + '\n    g_env_set = 1;', 1)
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print(f"[Swap2-V21] Flags injetadas em {target}!")
+    print(f"[Swap2-V22] Flags injetadas em {target}!")
 
 if __name__ == '__main__':
     patch_c_engine_memory()
@@ -223,5 +195,5 @@ if __name__ == '__main__':
     patch_readiness()
     patch_exit_warnings()
     patch_nxlaunch()
-    print("=== Patches Swap2-Native V21 concluidos ===")
+    print("=== Patches Swap2-Native V22 concluidos ===")
                 
