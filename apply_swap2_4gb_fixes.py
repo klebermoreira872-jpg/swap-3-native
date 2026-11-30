@@ -1,7 +1,7 @@
 import os
 import re
 
-print("=== Aplicando patches Swap2-Native V22 (Zelda OoT + Hardcoded C HangExit=0 + EventWait=0) ===")
+print("=== Aplicando patches Swap2-Native V24 (Zelda OoT + Post-Java GPL=0 / PSO_ASYNC=0 / Fileback=0) ===")
 
 PAC_REWRITER_C = """
 /* SWAP2_PAC_REWRITER_V6: Reescreve 100% de FEAT_PAuth incluindo PACGA (0x9ac03000) */
@@ -60,25 +60,28 @@ def patch_c_engine_memory():
                 content = re.sub(r'(ram_gib\s+10(\.0)?)', 'ram_gib 3.2', content)
 
                 if f.endswith(('.c', '.h')):
-                    # Impede o host de sair no GPU hang de 6s direto no C
-                    content = content.replace('GPU hang: the host exits', 'GPU hang: host stays alive (Swap2-V22)')
+                    content = content.replace('GPU hang: the host exits', 'GPU hang: host stays alive (Swap2-V24)')
                     content = re.sub(r'\b(hang_exit)\s*=\s*1\b', r'\1 = 0', content)
                     content = re.sub(r'\b(event_wait)\s*=\s*1\b', r'\1 = 0', content)
+                    content = content.replace('getenv("DM_VK_GPL")', '"0"')
+
+                    if 'AMediaCodec_createCodecByName' in content:
+                        content = content.replace('AMediaCodec_createCodecByName(', 'NULL; (void)(')
 
                     if 'placed by parts of' in content:
                         content = content.replace('16 << 20', '64 << 20')
                         content = content.replace('16ULL << 20', '64ULL << 20')
                         content = content.replace('0x1000000', '0x4000000')
 
-                    content = content.replace('DM_VK_LOW_RAM_IMG_MAX_MB=1280', 'DM_VK_LOW_RAM_IMG_MAX_MB=64')
-                    content = content.replace('"1280"', '"64"')
+                    content = content.replace('DM_VK_LOW_RAM_IMG_MAX_MB=1280', 'DM_VK_LOW_RAM_IMG_MAX_MB=48')
+                    content = content.replace('"1280"', '"48"')
 
                 if content != orig:
                     with open(path, 'w', encoding='utf-8') as file:
                         file.write(content)
-                    print(f"[Swap2-V22] Patched: {path}")
+                    print(f"[Swap2-V24] Patched: {path}")
                     count += 1
-    print(f"[Swap2-V22] Total de arquivos ajustados: {count}")
+    print(f"[Swap2-V24] Total de arquivos ajustados: {count}")
 
 def patch_loader_pac():
     target = os.path.join('dm', 'host', 'loader.c')
@@ -104,7 +107,7 @@ def patch_loader_pac():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print(f"[Swap2-V22] pac_patch_text V6 injetado em {target}!")
+    print(f"[Swap2-V24] pac_patch_text V6 injetado em {target}!")
 
 def patch_readiness():
     target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
@@ -133,7 +136,7 @@ def patch_readiness():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print("[Swap2-V22] Readiness.java atualizado!")
+    print("[Swap2-V24] Readiness.java atualizado!")
 
 def patch_exit_warnings():
     java_dir = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android')
@@ -160,34 +163,39 @@ def patch_nxlaunch():
     with open(target, 'r', encoding='utf-8') as f:
         content = f.read()
 
-    if 'SWAP2_V22_PATCHED' in content:
+    if 'SWAP2_V24_PATCHED' in content:
         return
 
     swap2_env_block = """
-    /* SWAP2_V22_PATCHED: Hardcoded C hang_exit=0 + event_wait=0 + 64MB pool */
+    /* SWAP2_V24_PATCHED: Injeta antes de pthread_create (DEPOIS de todo o array envs[] do Java!) */
     unsetenv("DM_APP_POOL_MB");
     unsetenv("PANVK_DISABLE_MAP_MEMORY_PLACED");
+    setenv("DM_VK_GPL", "0", 1);
+    setenv("DM_VK_PSO_ASYNC", "0", 1);
+    setenv("DM_VK_PREWARM", "0", 1);
+    setenv("DM_MEM_FILEBACK", "0", 1);
     setenv("DM_VK_EVENT_WAIT", "0", 1);
     setenv("DM_VK_HANG_EXIT", "0", 1);
     setenv("DM_VK_HANG_MS", "60000", 1);
-    setenv("DM_VK_PSO_ASYNC", "0", 1);
     setenv("DM_VK_DLSS", "0", 1);
     setenv("DM_VK_NDSR", "bilinear", 1);
     setenv("DM_VK_FSR", "0", 1);
     setenv("DM_VK_FOLIAGE", "0", 1);
-    setenv("DM_VK_IMG_CAP_MB", "64", 1);
+    setenv("DM_VK_IMG_CAP_MB", "48", 1);
     setenv("DM_VK_PLACE_PART_MB", "64", 1);
     setenv("DM_FPS_TARGET", "30", 1);
     setenv("DM_VK_DISPATCH_OFF", "856424a0069b04f8,9e6b00b050e30801,6ad776ca0a3d72b4,bcb82bfa39eaca53,739ed28066f58ca3,6b65ea05fc1e816c,109fc917f6f88db5,2503f644249ad387,3044d7555ebdd427,f2e5a4e0899b3013,f01717f643536e86,9ed48d1011f1b48b,2445e600f3887bc2,5b2bb0924ecc403b,b78bb1280606e796,9442573ee4ace011,d15370a382630d4e,0a56002cdc7e1fce,7f7ff0f36b54d90f,ba079f68ae288dba,a8b4fb48fee0ccf8,e2eebd7ba18fe35f,e6be82d835fbe4d3,5a7d69b067a7f011,4f41ccf24f163e0d", 1);
-    fprintf(stderr, "[nxlaunch] [Swap2-V22] applied C-level hang_exit=0 + event_wait=0\\n");
+    fprintf(stderr, "[nxlaunch] [Swap2-V24] final override before pthread_create: GPL=0, PSO_ASYNC=0, FILEBACK=0\\n");
     """
 
-    if 'g_env_set = 1;' in content:
+    if 'pthread_create(' in content:
+        content = content.replace('pthread_create(', swap2_env_block + '\n    pthread_create(', 1)
+    elif 'g_env_set = 1;' in content:
         content = content.replace('g_env_set = 1;', swap2_env_block + '\n    g_env_set = 1;', 1)
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print(f"[Swap2-V22] Flags injetadas em {target}!")
+    print(f"[Swap2-V24] Flags injetadas antes de pthread_create em {target}!")
 
 if __name__ == '__main__':
     patch_c_engine_memory()
@@ -195,5 +203,5 @@ if __name__ == '__main__':
     patch_readiness()
     patch_exit_warnings()
     patch_nxlaunch()
-    print("=== Patches Swap2-Native V22 concluidos ===")
-                
+    print("=== Patches Swap2-Native V24 concluidos ===")
+        
