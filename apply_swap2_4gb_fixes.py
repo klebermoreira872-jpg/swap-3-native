@@ -1,7 +1,7 @@
 import os
 import re
 
-print("=== Aplicando patches Swap2-Native V26 (Zelda OoT + Skip Compute Compile 200MB + Stub Movie Pool 465MB) ===")
+print("=== Aplicando patches Swap2-Native V27 (Zelda OoT + NUP Cache 16MB + dav1d 1-Frame + Clean Env) ===")
 
 PAC_REWRITER_C = """
 /* SWAP2_PAC_REWRITER_V6: Reescreve 100% de FEAT_PAuth incluindo PACGA (0x9ac03000) */
@@ -60,19 +60,27 @@ def patch_c_engine_memory():
                 content = re.sub(r'(ram_gib\s+10(\.0)?)', 'ram_gib 3.2', content)
 
                 if f.endswith(('.c', '.h')):
-                    content = content.replace('GPU hang: the host exits', 'GPU hang: host stays alive (Swap2-V26)')
+                    content = content.replace('GPU hang: the host exits', 'GPU hang: host stays alive (Swap2-V27)')
                     content = re.sub(r'\b(hang_exit)\s*=\s*1\b', r'\1 = 0', content)
                     content = re.sub(r'\b(event_wait)\s*=\s*1\b', r'\1 = 0', content)
                     content = content.replace('getenv("DM_VK_GPL")', '"0"')
                     content = content.replace('getenv("DM_VK_PSO_ASYNC")', '"0"')
                     content = content.replace('getenv("DM_MEM_FILEBACK")', '"0"')
                     content = content.replace('getenv("DM_VK_LOW_RAM")', '"0"')
+                    content = content.replace('getenv("DM_VK_DLSS")', '"0"')
+                    content = content.replace('getenv("DM_VK_FSR")', '"0"')
 
-                    # Impede abertura do decodificador de video AV1 1080p (economiza 465MB de pool)
-                    if 'hle_movie_avc on the host' in content:
-                        content = content.replace(
-                            'LOG("AV1 decoder',
-                            'return -1; /* SWAP2_SKIP_AV1_465MB */ LOG("AV1 decoder'
+                    # Reduz cache de descompressao NUP de 128 MiB para 16 MiB (economiza 112MB RAM)
+                    if 'decompressed when opened, cache' in content:
+                        content = content.replace('128 << 20', '16 << 20')
+                        content = content.replace('128ULL << 20', '16ULL << 20')
+
+                    # Forca dav1d a usar 1 thread e 1 frame de delay (corta ~220MB de buffers AV1 1080p)
+                    if 'dav1d_default_settings(' in content:
+                        content = re.sub(
+                            r'(dav1d_default_settings\s*\(\s*&([a-zA-Z0-9_]+)\s*\)\s*;)',
+                            r'\1 \2.n_threads = 1; \2.max_frame_delay = 1;',
+                            content
                         )
 
                     if 'placed by parts of' in content:
@@ -86,9 +94,9 @@ def patch_c_engine_memory():
                 if content != orig:
                     with open(path, 'w', encoding='utf-8') as file:
                         file.write(content)
-                    print(f"[Swap2-V26] Patched: {path}")
+                    print(f"[Swap2-V27] Patched: {path}")
                     count += 1
-    print(f"[Swap2-V26] Total de arquivos ajustados: {count}")
+    print(f"[Swap2-V27] Total de arquivos ajustados: {count}")
 
 def patch_loader_pac():
     target = os.path.join('dm', 'host', 'loader.c')
@@ -114,7 +122,7 @@ def patch_loader_pac():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print(f"[Swap2-V26] pac_patch_text V6 injetado em {target}!")
+    print(f"[Swap2-V27] pac_patch_text V6 injetado em {target}!")
 
 def patch_readiness():
     target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
@@ -143,7 +151,7 @@ def patch_readiness():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print("[Swap2-V26] Readiness.java atualizado!")
+    print("[Swap2-V27] Readiness.java atualizado!")
 
 def patch_exit_warnings():
     java_dir = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android')
@@ -170,11 +178,11 @@ def patch_nxlaunch():
     with open(target, 'r', encoding='utf-8') as f:
         content = f.read()
 
-    if 'SWAP2_V26_PATCHED' in content:
+    if 'SWAP2_V27_PATCHED' in content:
         return
 
     swap2_env_block = """
-    /* SWAP2_V26_PATCHED: Skip AV1 465MB pool + LOW_RAM=0 + GPL=0 + PSO_ASYNC=0 */
+    /* SWAP2_V27_PATCHED: NUP Cache 16MB + dav1d 1-frame + Hardcoded DLSS=0 / FSR=0 / GPL=0 */
     unsetenv("DM_APP_POOL_MB");
     unsetenv("PANVK_DISABLE_MAP_MEMORY_PLACED");
     setenv("DM_VK_LOW_RAM", "0", 1);
@@ -194,7 +202,7 @@ def patch_nxlaunch():
     setenv("DM_VK_PLACE_PART_MB", "64", 1);
     setenv("DM_FPS_TARGET", "30", 1);
     setenv("DM_VK_DISPATCH_OFF", "856424a0069b04f8,9e6b00b050e30801,6ad776ca0a3d72b4,bcb82bfa39eaca53,739ed28066f58ca3,6b65ea05fc1e816c,109fc917f6f88db5,2503f644249ad387,3044d7555ebdd427,f2e5a4e0899b3013,f01717f643536e86,9ed48d1011f1b48b,2445e600f3887bc2,5b2bb0924ecc403b,b78bb1280606e796,9442573ee4ace011,d15370a382630d4e,0a56002cdc7e1fce,7f7ff0f36b54d90f,ba079f68ae288dba,a8b4fb48fee0ccf8,e2eebd7ba18fe35f,e6be82d835fbe4d3,5a7d69b067a7f011,4f41ccf24f163e0d", 1);
-    fprintf(stderr, "[nxlaunch] [Swap2-V26] applied skip-AV1-465MB + LOW_RAM=0 + GPL=0 profile\\n");
+    fprintf(stderr, "[nxlaunch] [Swap2-V27] applied NUP-16MB + dav1d-1frame + hardcoded DLSS=0/FSR=0\\n");
     """
 
     if 'g_env_set = 1;' in content:
@@ -202,7 +210,7 @@ def patch_nxlaunch():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print(f"[Swap2-V26] Flags injetadas em {target}!")
+    print(f"[Swap2-V27] Flags injetadas em {target}!")
 
 if __name__ == '__main__':
     patch_c_engine_memory()
@@ -210,5 +218,5 @@ if __name__ == '__main__':
     patch_readiness()
     patch_exit_warnings()
     patch_nxlaunch()
-    print("=== Patches Swap2-Native V26 concluidos ===")
-                    
+    print("=== Patches Swap2-Native V27 concluidos ===")
+                        
