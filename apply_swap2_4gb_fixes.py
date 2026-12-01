@@ -113,7 +113,7 @@ def patch_nxlaunch_envs():
                 print(f"[PATCH] Envs blindadas após bloco setenv/putenv em {target}")
                 continue
 
-        # Estratégia 2: Função JNI (JNIEXPORT ... Java_...) - injeta antes do fechamento da função
+        # Estratégia 2: Função JNI (JNIEXPORT ... Java_...)
         m_jni = re.search(r"JNIEXPORT\s+\w+\s+JNICALL\s+Java_[^{]+\{", src)
         if m_jni:
             fn_end = find_enclosing_block_end(src, m_jni.end() - 1)
@@ -141,6 +141,8 @@ def patch_vk_panvk_and_shaders():
     marker = "/* SWAP2_4GB_VK_GUARD */"
     helper_c = f"""
 {marker}
+#ifndef SWAP2_4GB_VK_GUARD_H
+#define SWAP2_4GB_VK_GUARD_H
 #include <stdint.h>
 #include <string.h>
 
@@ -158,10 +160,11 @@ static inline int swap2_is_deadly_hash_str(const char *s) {{
            strstr(s, "e6be82d835fbe4d3") != NULL ||
            strstr(s, "ba079f68ae288dba") != NULL;
 }}
+#endif
 """
 
     vk_patched = 0
-    for p in iter_c_files("dm/vk"):
+    for p in iter_c_files("dm/gfx"):
         src = p.read_text(encoding="utf-8", errors="ignore")
         if marker in src:
             vk_patched += 1
@@ -173,7 +176,7 @@ static inline int swap2_is_deadly_hash_str(const char *s) {{
         src = re.sub(r"(\bhang_exit\s*=\s*)(?:\(bool\)\s*)?(?:1U?|true|TRUE)\b", r"\g<1>0", src)
         src = re.sub(r"(\bevent_wait\s*=\s*)(?:\(bool\)\s*)?(?:1U?|true|TRUE)\b", r"\g<1>0", src)
 
-        # 2. Injeta helpers nos arquivos que tratam DM_VK_DISPATCH_OFF / .deadly
+        # 2. Injeta helpers protegidos por #ifndef nos arquivos que tratam DM_VK_DISPATCH_OFF / .deadly
         if "DM_VK_DISPATCH_OFF" in src or ".deadly" in src:
             src = insert_after_top_headers(src, helper_c)
             src = re.sub(
@@ -185,9 +188,9 @@ static inline int swap2_is_deadly_hash_str(const char *s) {{
         if src != orig:
             p.write_text(src, encoding="utf-8")
             vk_patched += 1
-            print(f"[PATCH] dm/vk ajustado em {p}")
+            print(f"[PATCH] dm/gfx ajustado em {p}")
 
-    print(f"[INFO] Arquivos modificados em dm/vk: {vk_patched}")
+    print(f"[INFO] Arquivos modificados em dm/gfx: {vk_patched}")
 
 
 def replace_dav1d_calls(src: str, marker: str):
@@ -288,4 +291,4 @@ if __name__ == "__main__":
     patch_nxlaunch_envs()
     patch_vk_panvk_and_shaders()
     patch_dav1d_and_nup()
-                    
+        
