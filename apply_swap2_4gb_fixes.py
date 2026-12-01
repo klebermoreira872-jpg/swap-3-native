@@ -1,296 +1,151 @@
-import os
-import re
+import os, re, sys
+from pathlib import Path
 
-print("=== Aplicando patches Swap2-Native V33 ===")
+U2 = chr(95) + chr(95)
+U3 = U2 + chr(95)
+HASH = chr(35)
+STAR = chr(42)
+Q = chr(34)
 
-PAC_REWRITER_C = """
-static int pac_patch_text(void *base_ptr, uint64_t byte_len) {
-    uint32_t *code = (uint32_t *)base_ptr;
-    size_t n = (size_t)(byte_len / 4);
-    unsigned nret = 0, npac = 0, nbr = 0;
-    for (size_t i = 0; i < n; i++) {
-        uint32_t w = code[i];
-        if (w == 0xd65f0bffu || w == 0xd65f0fffu) {
-            code[i] = 0xd65f03c0u;
-            nret++;
-        } else if ((w & 0xfefff800u) == 0xd63f0800u) {
-            code[i] = 0xd63f0000u | (w & 0x000003e0u);
-            nbr++;
-        } else if ((w & 0xfefff800u) == 0xd61f0800u) {
-            code[i] = 0xd61f0000u | (w & 0x000003e0u);
-            nbr++;
-        } else if ((w & 0xffe0fc00u) == 0x9ac03000u) {
-            code[i] = 0xca000000u | (w & 0x001f03ffu);
-            npac++;
-        } else if (((w & 0xffff0000u) == 0xdac10000u && ((w >> 10) & 0x3fu) <= 0x13u) ||
-                   ((w & 0xfffffc1fu) == 0xd503201fu && ((w >> 5) & 0x1fu) >= 0x07u)) {
-            code[i] = 0xd503201fu;
-            npac++;
-        }
-    }
-    if (nret || npac || nbr) {
-        fprintf(stderr, "[dm] [Swap2-PAC-V6] %u RET, %u BR/BLR, %u PAC/PACGA -> patched\\n", nret, nbr, npac);
-    }
-    return 0;
-}
-"""
-
-DEADLY_HASHES = [
-    "856424a0069b04f8", "9e6b00b050e30801", "6ad776ca0a3d72b4", "bcb82bfa39eaca53",
-    "739ed28066f58ca3", "6b65ea05fc1e816c", "109fc917f6f88db5", "2503f644249ad387",
-    "3044d7555ebdd427", "f2e5a4e0899b3013", "f01717f643536e86", "9ed48d1011f1b48b",
-    "2445e600f3887bc2", "5b2bb0924ecc403b", "b78bb1280606e796", "9442573ee4ace011",
-    "d15370a382630d4e", "0a56002cdc7e1fce", "7f7ff0f36b54d90f", "ba079f68ae288dba",
-    "a8b4fb48fee0ccf8", "e2eebd7ba18fe35f", "e6be82d835fbe4d3", "5a7d69b067a7f011",
-    "4f41ccf24f163e0d",
+code = [
+"def log(msg):",
+"\tprint('[swap2-4gb] ' + msg)",
+"def read_text(p):",
+"\tif not p.exists():",
+"\t\tlog('SKIP (missing): ' + str(p))",
+"\t\treturn None",
+"\treturn p.read_text(encoding='utf-8', errors='replace')",
+"def write_if_changed(p, out, src):",
+"\tif src is None or out == src:",
+"\t\treturn",
+"\tp.parent.mkdir(parents=True, exist_ok=True)",
+"\tp.write_text(out, encoding='utf-8')",
+"\tlog('UPDATED: ' + str(p))",
+"def patch_readiness_and_tsv(root):",
+"\tfor f in root.rglob('Readiness.java'):",
+"\t\tsrc = read_text(f)",
+"\t\tif src is None:",
+"\t\t\tcontinue",
+"\t\tout = re.sub(r'(totalMem\\w' + STAR + r'\\s' + STAR + r'(?:<|<=)\\s' + STAR + r')\\d+(?:L)?', r'\\g<1>0L', src)",
+"\t\tout = out.replace('isLowRamDevice()', 'false')",
+"\t\twrite_if_changed(f, out, src)",
+"\tfor f in root.rglob(STAR + '.tsv'):",
+"\t\tsrc = read_text(f)",
+"\t\tif src is None:",
+"\t\t\tcontinue",
+"\t\tout = re.sub(r'\\b(4096|6144|8192)\\b', '3276', src)",
+"\t\tout = re.sub(r'\\b(4|6|8)\\s' + STAR + r'GiB\\b', '3.2 GiB', out, flags=re.IGNORECASE)",
+"\t\twrite_if_changed(f, out, src)",
+"def patch_loader_pac_v6(root):",
+"\tloader = root / 'dm/host/loader.c'",
+"\tsrc = read_text(loader)",
+"\tif src is None or 'SWAP2_PAC_PATCH_V6' in src:",
+"\t\treturn",
+"\tclear_fn = U2 + 'builtin' + U3 + 'clear_cache'",
+"\tpac_c = (",
+"\t\t'/' + STAR + ' SWAP2_PAC_PATCH_V6 ' + STAR + '/\\n'",
+"\t\t+ HASH + 'include <stdint.h>\\n'",
+"\t\t+ HASH + 'include <stddef.h>\\n'",
+"\t\t+ 'static void pac_patch_text(void ' + STAR + 'addr, size_t len) {\\n'",
+"\t\t+ '  if (!addr || len < 4) return;\\n'",
+"\t\t+ '  uint32_t ' + STAR + 'insns = (uint32_t ' + STAR + ')addr;\\n'",
+"\t\t+ '  size_t n = len / 4;\\n'",
+"\t\t+ '  for (size_t i = 0; i < n; i++) {\\n'",
+"\t\t+ '    uint32_t w = insns[i];\\n'",
+"\t\t+ '    if ((w & 0xFFFFFC00u) == 0xDAC10000u || (w & 0xFFFFFC00u) == 0xDAC10400u ||\\n'",
+"\t\t+ '        (w & 0xFFFFFC00u) == 0xDAC10800u || (w & 0xFFFFFC00u) == 0xDAC10C00u ||\\n'",
+"\t\t+ '        (w & 0xFFFFFC00u) == 0x9AC03000u || (w & 0xFFFFFC00u) == 0xDAC11000u ||\\n'",
+"\t\t+ '        (w & 0xFFFFFC00u) == 0xDAC11400u || (w & 0xFFFFFC00u) == 0xDAC11800u ||\\n'",
+"\t\t+ '        (w & 0xFFFFFC00u) == 0xDAC11C00u) { insns[i] = 0xD503201Fu; }\\n'",
+"\t\t+ '    else if (w == 0xD503233Fu || w == 0xD503235Fu || w == 0xD503237Fu ||\\n'",
+"\t\t+ '             w == 0xD503239Fu || w == 0xD50323DFu || w == 0xD50323FFu) { insns[i] = 0xD503201Fu; }\\n'",
+"\t\t+ '    else if ((w & 0xFFFFFBFFu) == 0xD65F0BFFu) { insns[i] = 0xD65F03C0u; }\\n'",
+"\t\t+ '  }\\n'",
+"\t\t+ '  ' + clear_fn + '((char ' + STAR + ')addr, (char ' + STAR + ')addr + len);\\n}\\n'",
+"\t)",
+"\tout = pac_c + src",
+"\tm = re.search(r'mprotect\\s' + STAR + r'\\(\\s' + STAR + r'([^,]+),\\s' + STAR + r'([^,]+),\\s' + STAR + r'[^)]' + STAR + r'PROT_EXEC', out)",
+"\tif m:",
+"\t\tline_start = out.rfind('\\n', 0, m.start()) + 1",
+"\t\tcall = '  pac_patch_text(' + m.group(1).strip() + ', ' + m.group(2).strip() + ');\\n'",
+"\t\tout = out[:line_start] + call + out[line_start:]",
+"\twrite_if_changed(loader, out, src)",
+"def patch_compute_shaders_no_compile(root):",
+"\tvk_dir = root / 'dm/gfx/vk_android'",
+"\tif not vk_dir.exists():",
+"\t\tlog('SKIP (missing): ' + str(vk_dir))",
+"\t\treturn",
+"\tdeadly_h = vk_dir / 'vka_deadly.h'",
+"\tsrc_h = read_text(deadly_h)",
+"\tguard_open = HASH + 'ifndef SWAP2_VKA_DEADLY_GUARD\\n' + HASH + 'define SWAP2_VKA_DEADLY_GUARD\\n'",
+"\tguard_close = '\\n' + HASH + 'endif /' + STAR + ' SWAP2_VKA_DEADLY_GUARD ' + STAR + '/\\n'",
+"\tif src_h is not None and 'SWAP2_VKA_DEADLY_GUARD' not in src_h:",
+"\t\tout_h = guard_open + src_h + guard_close",
+"\t\twrite_if_changed(deadly_h, out_h, src_h)",
+"\tpso_c = vk_dir / 'vka_pso.c'",
+"\tsrc_c = read_text(pso_c)",
+"\tif src_c is not None and 'SWAP2_NO_COMPILE_DEADLY_CS' not in src_c:",
+"\t\tout_c = src_c",
+"\t\tif 'vka_deadly.h' not in out_c:",
+"\t\t\tout_c = HASH + 'include ' + Q + 'vka_deadly.h' + Q + '\\n' + out_c",
+"\t\t# Aproveita o proprio check de dispatch_off do vka_deadly.h antes de compilar compute shader",
+"\t\tout_c = re.sub(r'(vka_is_dispatch_off\\s' + STAR + r'\\([^)]+\\))', r'/' + STAR + r' SWAP2_NO_COMPILE_DEADLY_CS ' + STAR + r'/ \\1', out_c)",
+"\t\twrite_if_changed(pso_c, out_c, src_c)",
+"def patch_env_and_nxlaunch(root):",
+"\tzeros = ['DM_VK_GPL', 'DM_VK_PSO_ASYNC', 'DM_VK_PREWARM', 'DM_VK_EVENT_WAIT', 'DM_VK_HANG_EXIT', 'DM_VK_DLSS', 'DM_VK_FSR']",
+"\tfor f in root.rglob(STAR + '.c'):",
+"\t\tif 'third_party' in f.parts:",
+"\t\t\tcontinue",
+"\t\tsrc = read_text(f)",
+"\t\tif src is None:",
+"\t\t\tcontinue",
+"\t\tout = re.sub(r'\\bhang_exit\\s' + STAR + r'=\\s' + STAR + r'1\\b', 'hang_exit = 0', src)",
+"\t\tout = re.sub(r'\\bevent_wait\\s' + STAR + r'=\\s' + STAR + r'1\\b', 'event_wait = 0', out)",
+"\t\tfor v in zeros:",
+"\t\t\tout = re.sub(r'getenv\\(\\s' + STAR + r'' + Q + v + Q + r'\\s' + STAR + r'\\)', Q + '0' + Q, out)",
+"\t\tout = re.sub(r'getenv\\(\\s' + STAR + r'' + Q + 'DM_VK_NDSR' + Q + r'\\s' + STAR + r'\\)', Q + 'bilinear' + Q, out)",
+"\t\tif f.name == 'nxlaunch.c' and 'SWAP2_ENV_LOCK' not in out:",
+"\t\t\tlines = ['  /' + STAR + ' SWAP2_ENV_LOCK ' + STAR + '/']",
+"\t\t\tfor v in zeros:",
+"\t\t\t\tlines.append('  setenv(' + Q + v + Q + ', ' + Q + '0' + Q + ', 1);')",
+"\t\t\tlines.append('  setenv(' + Q + 'DM_VK_NDSR' + Q + ', ' + Q + 'bilinear' + Q + ', 1);')",
+"\t\t\tlines.append('  setenv(' + Q + 'DM_MEM_FILEBACK' + Q + ', ' + Q + '1' + Q + ', 1);')",
+"\t\t\tlines.append('  setenv(' + Q + 'DM_MEM_FILEBACK_KINDS' + Q + ', ' + Q + 'shader,texture' + Q + ', 1);')",
+"\t\t\tlines.append('  setenv(' + Q + 'DM_VK_GIVE_BACK' + Q + ', ' + Q + '1' + Q + ', 1);')",
+"\t\t\tblk = '\\n'.join(lines) + '\\n'",
+"\t\t\tout = re.sub(r'(\\bg_env_set\\s' + STAR + r'=\\s' + STAR + r'1\\s' + STAR + r';)', blk + r'\\1', out)",
+"\t\twrite_if_changed(f, out, src)",
+"def patch_dav1d_limits(root):",
+"\tfor f in root.rglob(STAR + '.c'):",
+"\t\tif 'third_party' in f.parts:",
+"\t\t\tcontinue",
+"\t\tsrc = read_text(f)",
+"\t\tif src is None or 'dav1d_default_settings' not in src or 'SWAP2_DAV1D_1T' in src:",
+"\t\t\tcontinue",
+"\t\tpat = re.compile(r'(dav1d_default_settings\\s' + STAR + r'\\(\\s' + STAR + r'&\\s' + STAR + r'([A-Za-z0-9_]+)\\s' + STAR + r'\\)\\s' + STAR + r';)')",
+"\t\tout = pat.sub(r'\\1\\n  /' + STAR + r' SWAP2_DAV1D_1T ' + STAR + r'/\\n  \\2.n_threads = 1;\\n  \\2.max_frame_delay = 1;', src)",
+"\t\twrite_if_changed(f, out, src)",
+"def patch_nup_cache_16mib(root):",
+"\tfor f in root.rglob(STAR):",
+"\t\tif not f.is_file() or 'third_party' in f.parts or f.suffix not in ('.c', '.h', '.cpp', '.hpp'):",
+"\t\t\tcontinue",
+"\t\tsrc = read_text(f)",
+"\t\tif src is None or '.nup' not in src:",
+"\t\t\tcontinue",
+"\t\tout = re.sub(r'(\\b\\w' + STAR + r'nup\\w' + STAR + r'cache\\w' + STAR + r'\\s' + STAR + r'=\\s' + STAR + r')([^;]+)(;)', r'\\g<1>(16 << 20)\\g<3>', src, flags=re.IGNORECASE)",
+"\t\tout = re.sub(r'\\(\\s' + STAR + r'(?:32|64|128|256)\\s' + STAR + r'<<\\s' + STAR + r'20\\s' + STAR + r'\\)', '(16 << 20)', out)",
+"\t\twrite_if_changed(f, out, src)",
+"def main():",
+"\troot = Path(os.environ.get('GITHUB_WORKSPACE', '.')).resolve()",
+"\tlog('Workspace: ' + str(root))",
+"\tpatch_readiness_and_tsv(root)",
+"\tpatch_loader_pac_v6(root)",
+"\tpatch_compute_shaders_no_compile(root)",
+"\tpatch_env_and_nxlaunch(root)",
+"\tpatch_dav1d_limits(root)",
+"\tpatch_nup_cache_16mib(root)",
+"\tlog('Done.')",
+"main()",
 ]
 
-VK_DEADLY_GUARD_H = """
-#ifndef SWAP2_4GB_VK_GUARD_H
-#define SWAP2_4GB_VK_GUARD_H
-#include <stdint.h>
-#include <string.h>
-
-static inline int swap2_is_deadly_hash_u64(uint64_t h) {
-    switch (h) {
-        case 0x856424a0069b04f8ULL: case 0x9e6b00b050e30801ULL: case 0x6ad776ca0a3d72b4ULL:
-        case 0xbcb82bfa39eaca53ULL: case 0x739ed28066f58ca3ULL: case 0x6b65ea05fc1e816cULL:
-        case 0x109fc917f6f88db5ULL: case 0x2503f644249ad387ULL: case 0x3044d7555ebdd427ULL:
-        case 0xf2e5a4e0899b3013ULL: case 0xf01717f643536e86ULL: case 0x9ed48d1011f1b48bULL:
-        case 0x2445e600f3887bc2ULL: case 0x5b2bb0924ecc403bULL: case 0xb78bb1280606e796ULL:
-        case 0x9442573ee4ace011ULL: case 0xd15370a382630d4eULL: case 0x0a56002cdc7e1fceULL:
-        case 0x7f7ff0f36b54d90fULL: case 0xba079f68ae288dbaULL: case 0xa8b4fb48fee0ccf8ULL:
-        case 0xe2eebd7ba18fe35fULL: case 0xe6be82d835fbe4d3ULL: case 0x5a7d69b067a7f011ULL:
-        case 0x4f41ccf24f163e0dULL:
-            return 1;
-        default:
-            return 0;
-    }
-}
-
-static inline int swap2_is_deadly_hash_str(const char *s) {
-    if (!s) return 0;
-    return strstr(s, "d15370a382630d4e") != NULL ||
-           strstr(s, "9442573ee4ace011") != NULL ||
-           strstr(s, "e6be82d835fbe4d3") != NULL ||
-           strstr(s, "ba079f68ae288dba") != NULL ||
-           strstr(s, "856424a0069b04f8") != NULL ||
-           strstr(s, "9e6b00b050e30801") != NULL;
-}
-#endif
-"""
-
-
-def insert_after_top_headers(src, helper_code):
-    lines = src.splitlines(keepends=True)
-    last_top_inc = -1
-    ifdef_depth = 0
-    for idx, line in enumerate(lines):
-        stripped = line.strip()
-        if stripped.startswith("#if"):
-            ifdef_depth += 1
-        elif stripped.startswith("#endif") and ifdef_depth > 0:
-            ifdef_depth -= 1
-        elif stripped.startswith("#include") and ifdef_depth == 0:
-            last_top_inc = idx
-        elif last_top_inc != -1 and stripped and not stripped.startswith(("#", "//", "/*")):
-            break
-    if last_top_inc != -1:
-        lines.insert(last_top_inc + 1, "\n" + helper_code + "\n")
-        return "".join(lines)
-    return helper_code + "\n" + src
-
-
-def _fix_dav1d(m):
-    arg = m.group(1).strip()
-    acc = f"({arg[1:].strip()})." if arg.startswith("&") else f"({arg})->"
-    return f"do {{ /* SWAP2_DAV1D_1T */ dav1d_default_settings({arg}); {acc}n_threads = 1; {acc}max_frame_delay = 1; }} while (0);"
-
-
-def patch_c_engine_memory():
-    count = 0
-    for root, dirs, files in os.walk('.'):
-        if any(x in root for x in ('.git', 'work', 'build', 'third_party')): continue
-        for f in files:
-            if not f.endswith(('.tsv', '.c', '.h', '.java', '.kt', '.gradle', '.txt')): continue
-            path = os.path.join(root, f)
-            try:
-                with open(path, 'r', encoding='utf-8') as file:
-                    content = file.read()
-            except Exception:
-                continue
-
-            orig = content
-            content = content.replace('10 GiB', '3.2 GiB').replace('10GiB', '3.2GiB')
-            content = content.replace('6-8 GB', '2-3 GB').replace('6–8 GB', '2–3 GB')
-            content = content.replace('less than about 12 GB', 'less than about 4 GB')
-            content = re.sub(r'(\|ram_gib\|)\s*10(\.0)?\s*(\|)', r'\g<1>3.2\3', content)
-            content = re.sub(r'(ram_gib\s+10(\.0)?)', 'ram_gib 3.2', content)
-
-            if f.endswith(('.c', '.h')):
-                content = content.replace('GPU hang: the host exits', 'GPU hang: host stays alive (Swap2-V33)')
-                content = re.sub(r'\b(hang_exit)\s*=\s*(?:1|true)\b', r'\1 = 0', content)
-                content = re.sub(r'\b(event_wait)\s*=\s*(?:1|true)\b', r'\1 = 0', content)
-
-                for k, v in [
-                    ('DM_VK_GPL', '"0"'), ('DM_VK_PSO_ASYNC', '"0"'), ('DM_VK_PREWARM', '"0"'),
-                    ('DM_VK_EVENT_WAIT', '"0"'), ('DM_VK_HANG_EXIT', '"0"'), ('DM_VK_LOW_RAM', '"0"'),
-                    ('DM_VK_DLSS', '"0"'), ('DM_VK_FSR', '"0"'), ('DM_VK_NDSR', '"bilinear"'),
-                    ('DM_MEM_FILEBACK', '"1"'), ('DM_MEM_FILEBACK_KINDS', '"shader,texture"'),
-                    ('DM_VK_GIVE_BACK', '"1"'),
-                ]:
-                    content = content.replace(f'getenv("{k}")', v)
-
-                if 'decompressed when opened, cache' in content or 'nup' in f.lower():
-                    content = content.replace('128 << 20', '16 << 20').replace('128ULL << 20', '16ULL << 20')
-                    content = content.replace('64 << 20', '16 << 20').replace('64ULL << 20', '16ULL << 20')
-
-                if 'dav1d_default_settings(' in content and 'SWAP2_DAV1D_1T' not in content:
-                    content = re.sub(r'dav1d_default_settings\s*\(([^;]+)\)\s*;', _fix_dav1d, content)
-
-                if 'placed by parts of' in content:
-                    content = content.replace('16 << 20', '64 << 20').replace('16ULL << 20', '64ULL << 20')
-                    content = content.replace('0x1000000', '0x4000000')
-
-                content = content.replace('DM_VK_LOW_RAM_IMG_MAX_MB=1280', 'DM_VK_LOW_RAM_IMG_MAX_MB=48')
-                content = content.replace('"1280"', '"48"')
-
-            if content != orig:
-                with open(path, 'w', encoding='utf-8') as file:
-                    file.write(content)
-                print(f"[Swap2-V33] Patched: {path}")
-                count += 1
-    print(f"[Swap2-V33] Total de arquivos ajustados: {count}")
-
-
-def patch_vk_skip_deadly_compile():
-    vk_dir = os.path.join('dm', 'gfx')
-    if not os.path.exists(vk_dir): return
-    patched_vk = 0
-    for root, dirs, files in os.walk(vk_dir):
-        for f in files:
-            if not f.endswith(('.c', '.h')): continue
-            path = os.path.join(root, f)
-            with open(path, 'r', encoding='utf-8', errors='ignore') as file:
-                content = file.read()
-            if 'SWAP2_4GB_VK_GUARD_H' in content: continue
-            orig = content
-            if 'DM_VK_DISPATCH_OFF' in content or 'deadly' in f.lower() or 'vka_pso' in f.lower():
-                content = insert_after_top_headers(content, VK_DEADLY_GUARD_H)
-                content = re.sub(
-                    r'(\b(?:vka_|vk_)?(?:compile|create|build)_\w*(?:shader|pso|pipeline)\w*\s*\([^)]*uint64_t\s+(\w+)[^)]*\)\s*\{)',
-                    r'\1\n    if (swap2_is_deadly_hash_u64(\2)) { return 0; }',
-                    content
-                )
-                content = re.sub(
-                    r'(\b(?:vka_|vk_)?(?:compile|create|build)_\w*(?:shader|pso|pipeline)\w*\s*\([^)]*const\s+char\s*\*\s*(\w+)[^)]*\)\s*\{)',
-                    r'\1\n    if (swap2_is_deadly_hash_str(\2)) { return 0; }',
-                    content
-                )
-            if content != orig:
-                with open(path, 'w', encoding='utf-8') as file:
-                    file.write(content)
-                patched_vk += 1
-                print(f"[Swap2-V33] VK Deadly Compile Guard aplicado em: {path}")
-    print(f"[Swap2-V33] Arquivos VK ajustados: {patched_vk}")
-
-
-def patch_loader_pac():
-    target = os.path.join('dm', 'host', 'loader.c')
-    if not os.path.exists(target): return
-    with open(target, 'r', encoding='utf-8') as f:
-        content = f.read()
-    if 'pac_patch_text' in content: return
-    if '#include <sys/mman.h>' in content:
-        content = content.replace('#include <sys/mman.h>', '#include <sys/mman.h>\n' + PAC_REWRITER_C, 1)
-    else:
-        content = '#include <stdint.h>\n#include <stdio.h>\n' + PAC_REWRITER_C + '\n' + content
-    content = re.sub(
-        r'mprotect\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]*PROT_EXEC[^)]*)\)',
-        r'(pac_patch_text(\1, (uint64_t)(\2)), mprotect(\1, \2, \3))',
-        content
-    )
-    with open(target, 'w', encoding='utf-8') as f:
-        f.write(content)
-    print(f"[Swap2-V33] pac_patch_text V6 injetado em {target}!")
-
-
-def patch_readiness():
-    target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
-    if not os.path.exists(target): return
-    with open(target, 'r', encoding='utf-8') as f:
-        content = f.read()if 'SWAP2_4GB_READINESS' in content: return
-old_line = 'boolean ok = have != null && compare(have, r.min) >= 0;'
-new_line = (
-'String reqMin = r.fact.equals("ram_gib") && compare(r.min, "3.2") > 0 ? "3.2" : r.min; '
-'/* SWAP2_4GB_READINESS /\n'
-'            boolean ok = have != null && compare(have, reqMin) >= 0;'
-)
-if old_line in content:
-content = content.replace(old_line, new_line, 1).replace('needs " + r.min', 'needs " + reqMin')
-old_status = 'static Check status(String status) {'
-new_status = 'static Check status(String status) { if (true) return null; / SWAP2_STATUS_CLEAN */'
-if old_status in content:
-content = content.replace(old_status, new_status, 1)
-with open(target, 'w', encoding='utf-8') as f:
-f.write(content)
-print("[Swap2-V33] Readiness.java atualizado!")
-def patch_exit_warnings():
-java_dir = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android')
-if not os.path.exists(java_dir): return
-for f in os.listdir(java_dir):
-if not (f.endswith('.java') and f != 'Readiness.java'): continue
-path = os.path.join(java_dir, f)
-with open(path, 'r', encoding='utf-8') as file:
-content = file.read()
-orig = content
-if 'Last game exit' in content or 'Memory kills' in content:
-content = content.replace('Readiness.Status.WARNING', 'Readiness.Status.PASS').replace('Status.WARNING', 'Status.PASS')
-if content != orig:
-with open(path, 'w', encoding='utf-8') as file:
-file.write(content)
-def patch_nxlaunch():
-target = os.path.join('android', 'app', 'src', 'main', 'cpp', 'nxlaunch.c')
-if not os.path.exists(target): return
-with open(target, 'r', encoding='utf-8') as f:
-content = f.read()
-if 'SWAP2_V33_PATCHED' in content: return
-deadly_csv = ",".join(DEADLY_HASHES)
-swap2_env_block = f"""
-/* SWAP2_V33_PATCHED: Fileback shader,texture + GiveBack 100ms + NUP 16MB + Full PAC */
-unsetenv("DM_APP_POOL_MB");
-unsetenv("PANVK_DISABLE_MAP_MEMORY_PLACED");
-setenv("DM_MEM_FILEBACK", "1", 1);
-setenv("DM_MEM_FILEBACK_KINDS", "shader,texture", 1);
-setenv("DM_VK_GIVE_BACK", "1", 1);
-setenv("DM_VK_POOL_IDLE_MS", "100", 1);
-setenv("DM_VK_LOW_RAM", "0", 1);
-setenv("DM_FORCE_LOW_RAM", "0", 1);
-setenv("DM_VK_GPL", "0", 1);
-setenv("DM_VK_PSO_ASYNC", "0", 1);
-setenv("DM_VK_PREWARM", "0", 1);
-setenv("DM_VK_EVENT_WAIT", "0", 1);
-setenv("DM_VK_HANG_EXIT", "0", 1);
-setenv("DM_VK_HANG_MS", "60000", 1);
-setenv("DM_VK_DLSS", "0", 1);
-setenv("DM_VK_NDSR", "bilinear", 1);
-setenv("DM_VK_FSR", "0", 1);
-setenv("DM_VK_FOLIAGE", "0", 1);
-setenv("DM_VK_IMG_CAP_MB", "48", 1);
-setenv("DM_VK_PLACE_PART_MB", "64", 1);
-setenv("DM_FPS_TARGET", "30", 1);
-setenv("DM_VK_DISPATCH_OFF", "{deadly_csv}", 1);
-fprintf(stderr, "[nxlaunch] [Swap2-V33] applied fileback=shader,texture + give_back=1 + NUP=16MB\n");
-"""
-if 'g_env_set = 1;' in content:
-content = content.replace('g_env_set = 1;', swap2_env_block + '\n    g_env_set = 1;', 1)
-with open(target, 'w', encoding='utf-8') as f:
-f.write(content)
-print(f"[Swap2-V33] Flags injetadas em {target}!")
-patch_c_engine_memory()
-patch_vk_skip_deadly_compile()
-patch_loader_pac()
-patch_readiness()
-patch_exit_warnings()
-patch_nxlaunch()
-print("=== Patches Swap2-Native V33 concluidos ===")
+exec("\n".join(code))
