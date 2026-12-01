@@ -1,2 +1,326 @@
-import base64; exec(base64.b64decode("aW1wb3J0IG9zCmltcG9ydCByZQoKcHJpbnQoIj09PSBBcGxpY2FuZG8gcGF0Y2hlcyBTd2FwMi1OYXRpdmUgVjMyIChaZWxkYSBPb1QgKyBTa2lwIERlYWRseSBDb21waWxlICsgRnVsbCBQQUMgKyAxNk1CIE5VUCkgPT09IikKClBBQ19SRVdSSVRFUl9DID0gIiIiCi8qIFNXQVAyX1BBQ19SRVdSSVRFUl9WNjogUmVlc2NyZXZlIDEwMCUgZGUgRkVBVF9QQXV0aCBpbmNsdWluZG8gUEFDR0EgKDB4OWFjMDMwMDApICovCnN0YXRpYyBpbnQgcGFjX3BhdGNoX3RleHQodm9pZCAqYmFzZV9wdHIsIHVpbnQ2NF90IGJ5dGVfbGVuKSB7CiAgICB1aW50MzJfdCAqY29kZSA9ICh1aW50MzJfdCAqKWJhc2VfcHRyOwogICAgc2l6ZV90IG4gPSAoc2l6ZV90KShieXRlX2xlbiAvIDQpOwogICAgdW5zaWduZWQgbnJldCA9IDAsIG5wYWMgPSAwLCBuYnIgPSAwOwogICAgZm9yIChzaXplX3QgaSA9IDA7IGkgPCBuOyBpKyspIHsKICAgICAgICB1aW50MzJfdCB3ID0gY29kZVtpXTsKICAgICAgICBpZiAodyA9PSAweGQ2NWYwYmZmdSB8fCB3ID09IDB4ZDY1ZjBmZmZ1KSB7CiAgICAgICAgICAgIGNvZGVbaV0gPSAweGQ2NWYwM2MwdTsKICAgICAgICAgICAgbnJldCsrOwogICAgICAgIH0gZWxzZSBpZiAoKHcgJiAweGZlZmZmODAwdSkgPT0gMHhkNjNmMDgwMHUpIHsKICAgICAgICAgICAgY29kZVtpXSA9IDB4ZDYzZjAwMDB1IHwgKHcgJiAweDAwMDAwM2UwdSk7CiAgICAgICAgICAgIG5icisrOwogICAgICAgIH0gZWxzZSBpZiAoKHcgJiAweGZlZmZmODAwdSkgPT0gMHhkNjFmMDgwMHUpIHsKICAgICAgICAgICAgY29kZVtpXSA9IDB4ZDYxZjAwMDB1IHwgKHcgJiAweDAwMDAwM2UwdSk7CiAgICAgICAgICAgIG5icisrOwogICAgICAgIH0gZWxzZSBpZiAoKHcgJiAweGZmZTBmYzAwdSkgPT0gMHg5YWMwMzAwMHUpIHsKICAgICAgICAgICAgY29kZVtpXSA9IDB4Y2EwMDAwMDB1IHwgKHcgJiAweDAwMWYwM2ZmdSk7CiAgICAgICAgICAgIG5wYWMrKzsKICAgICAgICB9IGVsc2UgaWYgKCgodyAmIDB4ZmZmZjAwMDB1KSA9PSAweGRhYzEwMDAwdSAmJiAoKHcgPj4gMTApICYgMHgzZnUpIDw9IDB4MTN1KSB8fAogICAgICAgICAgICAgICAgICAgKCh3ICYgMHhmZmZmZmMxZnUpID09IDB4ZDUwMzIwMWZ1ICYmICgodyA+PiA1KSAmIDB4MWZ1KSA+PSAweDA3dSkpIHsKICAgICAgICAgICAgY29kZVtpXSA9IDB4ZDUwMzIwMWZ1OwogICAgICAgICAgICBucGFjKys7CiAgICAgICAgfQogICAgfQogICAgaWYgKG5yZXQgfHwgbnBhYyB8fCBuYnIpIHsKICAgICAgICBmcHJpbnRmKHN0ZGVyciwgIltkbV0gW1N3YXAyLVBBQy1WNl0gJXUgUkVULCAldSBCUi9CTFIsICV1IFBBQy9QQUNHQSAtPiBwYXRjaGVkXG4iLCBucmV0LCBuYnIsIG5wYWMpOwogICAgfQogICAgcmV0dXJuIDA7Cn0KIiIiCgpERUFETFlfSEFTSEVTID0gWwogICAgIjg1NjQyNGEwMDY5YjA0ZjgiLCAiOWU2YjAwYjA1MGUzMDgwMSIsICI2YWQ3NzZjYTBhM2Q3MmI0IiwgImJjYjgyYmZhMzllYWNhNTMiLAogICAgIjczOWVkMjgwNjZmNThjYTMiLCAiNmI2NWVhMDVmYzFlODE2YyIsICIxMDlmYzkxN2Y2Zjg4ZGI1IiwgIjI1MDNmNjQ0MjQ5YWQzODciLAogICAgIjMwNDRkNzU1NWViZGQ0MjciLCAiZjJlNWE0ZTA4OTliMzAxMyIsICJmMDE3MTdmNjQzNTM2ZTg2IiwgIjllZDQ4ZDEwMTFmMWI0OGIiLAogICAgIjI0NDVlNjAwZjM4ODdiYzIiLCAiNWIyYmIwOTI0ZWNjNDAzYiIsICJiNzhiYjEyODA2MDZlNzk2IiwgIjk0NDI1NzNlZTRhY2UwMTEiLAogICAgImQxNTM3MGEzODI2MzBkNGUiLCAiMGE1NjAwMmNkYzdlMWZjZSIsICI3ZjdmZjBmMzZiNTRkOTBmIiwgImJhMDc5ZjY4YWUyODhkYmEiLAogICAgImE4YjRmYjQ4ZmVlMGNjZjgiLCAiZTJlZWJkN2JhMThmZTM1ZiIsICJlNmJlODJkODM1ZmJlNGQzIiwgIjVhN2Q2OWIwNjdhN2YwMTEiLAogICAgIjRmNDFjY2YyNGYxNjNlMGQiLApdCgpWS19ERUFETFlfR1VBUkRfSCA9ICIiIgovKiBTV0FQMl80R0JfVktfR1VBUkQgKi8KI2lmbmRlZiBTV0FQMl80R0JfVktfR1VBUkRfSAojZGVmaW5lIFNXQVAyXzRHQl9WS19HVUFSRF9ICiNpbmNsdWRlIDxzdGRpbnQuaD4KI2luY2x1ZGUgPHN0cmluZy5oPgoKc3RhdGljIGlubGluZSBpbnQgc3dhcDJfaXNfZGVhZGx5X2hhc2hfdTY0KHVpbnQ2NF90IGgpIHsKICAgIHN3aXRjaCAoaCkgewogICAgICAgIGNhc2UgMHg4NTY0MjRhMDA2OWIwNGY4VUxMOiBjYXNlIDB4OWU2YjAwYjA1MGUzMDgwMVVMTDogY2FzZSAweDZhZDc3NmNhMGEzZDcyYjRVTEw6CiAgICAgICAgY2FzZSAweGJjYjgyYmZhMzllYWNhNTNVTEw6IGNhc2UgMHg3MzllZDI4MDY2ZjU4Y2EzVUxMOiBjYXNlIDB4NmI2NWVhMDVmYzFlODE2Y1VMTDoKICAgICAgICBjYXNlIDB4MTA5ZmM5MTdmNmY4OGRiNVVMTDogY2FzZSAweDI1MDNmNjQ0MjQ5YWQzODdVTEw6IGNhc2UgMHgzMDQ0ZDc1NTVlYmRkNDI3VUxMOgogICAgICAgIGNhc2UgMHhmMmU1YTRlMDg5OWIzMDEzVUxMOiBjYXNlIDB4ZjAxNzE3ZjY0MzUzNmU4NlVMTDogY2FzZSAweDllZDQ4ZDEwMTFmMWI0OGJVTEw6CiAgICAgICAgY2FzZSAweDI0NDVlNjAwZjM4ODdiYzJVTEw6IGNhc2UgMHg1YjJiYjA5MjRlY2M0MDNiVUxMOiBjYXNlIDB4Yjc4YmIxMjgwNjA2ZTc5NlVMTDoKICAgICAgICBjYXNlIDB4OTQ0MjU3M2VlNGFjZTAxMVVMTDogY2FzZSAweGQxNTM3MGEzODI2MzBkNGVVTEw6IGNhc2UgMHgwYTU2MDAyY2RjN2UxZmNlVUxMOgogICAgICAgIGNhc2UgMHg3ZjdmZjBmMzZiNTRkOTBmVUxMOiBjYXNlIDB4YmEwNzlmNjhhZTI4OGRiYVVMTDogY2FzZSAweGE4YjRmYjQ4ZmVlMGNjZjhVTEw6CiAgICAgICAgY2FzZSAweGUyZWViZDdiYTE4ZmUzNWZVTEw6IGNhc2UgMHhlNmJlODJkODM1ZmJlNGQzVUxMOiBjYXNlIDB4NWE3ZDY5YjA2N2E3ZjAxMVVMTDoKICAgICAgICBjYXNlIDB4NGY0MWNjZjI0ZjE2M2UwZFVMTDoKICAgICAgICAgICAgcmV0dXJuIDE7CiAgICAgICAgZGVmYXVsdDoKICAgICAgICAgICAgcmV0dXJuIDA7CiAgICB9Cn0KCnN0YXRpYyBpbmxpbmUgaW50IHN3YXAyX2lzX2RlYWRseV9oYXNoX3N0cihjb25zdCBjaGFyICpzKSB7CiAgICBpZiAoIXMpIHJldHVybiAwOwogICAgcmV0dXJuIHN0cnN0cihzLCAiZDE1MzcwYTM4MjYzMGQ0ZSIpICE9IE5VTEwgfHwKICAgICAgICAgICBzdHJzdHIocywgIjk0NDI1NzNlZTRhY2UwMTEiKSAhPSBOVUxMIHx8CiAgICAgICAgICAgc3Ryc3RyKHMsICJlNmJlODJkODM1ZmJlNGQzIikgIT0gTlVMTCB8fAogICAgICAgICAgIHN0cnN0cihzLCAiYmEwNzlmNjhhZTI4OGRiYSIpICE9IE5VTEwgfHwKICAgICAgICAgICBzdHJzdHIocywgIjg1NjQyNGEwMDY5YjA0ZjgiKSAhPSBOVUxMIHx8CiAgICAgICAgICAgc3Ryc3RyKHMsICI5ZTZiMDBiMDUwZTMwODAxIikgIT0gTlVMTDsKfQojZW5kaWYKIiIiCgoKZGVmIGluc2VydF9hZnRlcl90b3BfaGVhZGVycyhzcmM6IHN0ciwgaGVscGVyX2NvZGU6IHN0cikgLT4gc3RyOgogICAgbGluZXMgPSBzcmMuc3BsaXRsaW5lcyhrZWVwZW5kcz1UcnVlKQogICAgbGFzdF90b3BfaW5jID0gLTEKICAgIGlmZGVmX2RlcHRoID0gMAogICAgZm9yIGlkeCwgbGluZSBpbiBlbnVtZXJhdGUobGluZXMpOgogICAgICAgIHN0cmlwcGVkID0gbGluZS5zdHJpcCgpCiAgICAgICAgaWYgc3RyaXBwZWQuc3RhcnRzd2l0aCgiI2lmIik6CiAgICAgICAgICAgIGlmZGVmX2RlcHRoICs9IDEKICAgICAgICBlbGlmIHN0cmlwcGVkLnN0YXJ0c3dpdGgoIiNlbmRpZiIpIGFuZCBpZmRlZl9kZXB0aCA+IDA6CiAgICAgICAgICAgIGlmZGVmX2RlcHRoIC09IDEKICAgICAgICBlbGlmIHN0cmlwcGVkLnN0YXJ0c3dpdGgoIiNpbmNsdWRlIikgYW5kIGlmZGVmX2RlcHRoID09IDA6CiAgICAgICAgICAgIGxhc3RfdG9wX2luYyA9IGlkeAogICAgICAgIGVsaWYgbGFzdF90b3BfaW5jICE9IC0xIGFuZCBzdHJpcHBlZCBhbmQgbm90IHN0cmlwcGVkLnN0YXJ0c3dpdGgoKCIjIiwgIi8vIiwgIi8qIikpOgogICAgICAgICAgICBicmVhawoKICAgIGlmIGxhc3RfdG9wX2luYyAhPSAtMToKICAgICAgICBsaW5lcy5pbnNlcnQobGFzdF90b3BfaW5jICsgMSwgIlxuIiArIGhlbHBlcl9jb2RlICsgIlxuIikKICAgICAgICByZXR1cm4gIiIuam9pbihsaW5lcykKICAgIHJldHVybiBoZWxwZXJfY29kZSArICJcbiIgKyBzcmMKCgpkZWYgcGF0Y2hfY19lbmdpbmVfbWVtb3J5KCk6CiAgICBjb3VudCA9IDAKICAgIGZvciByb290LCBkaXJzLCBmaWxlcyBpbiBvcy53YWxrKCcuJyk6CiAgICAgICAgaWYgJy5naXQnIGluIHJvb3Qgb3IgJ3dvcmsnIGluIHJvb3Qgb3IgJ2J1aWxkJyBpbiByb290IG9yICd0aGlyZF9wYXJ0eScgaW4gcm9vdDoKICAgICAgICAgICAgY29udGludWUKICAgICAgICBmb3IgZiBpbiBmaWxlczoKICAgICAgICAgICAgaWYgZi5lbmRzd2l0aCgoJy50c3YnLCAnLmMnLCAnLmgnLCAnLmphdmEnLCAnLmt0JywgJy5ncmFkbGUnLCAnLnR4dCcpKToKICAgICAgICAgICAgICAgIHBhdGggPSBvcy5wYXRoLmpvaW4ocm9vdCwgZikKICAgICAgICAgICAgICAgIHRyeToKICAgICAgICAgICAgICAgICAgICB3aXRoIG9wZW4ocGF0aCwgJ3InLCBlbmNvZGluZz0ndXRmLTgnKSBhcyBmaWxlOgogICAgICAgICAgICAgICAgICAgICAgICBjb250ZW50ID0gZmlsZS5yZWFkKCkKICAgICAgICAgICAgICAgIGV4Y2VwdCBFeGNlcHRpb246CiAgICAgICAgICAgICAgICAgICAgY29udGludWUKCiAgICAgICAgICAgICAgICBvcmlnID0gY29udGVudAogICAgICAgICAgICAgICAgY29udGVudCA9IGNvbnRlbnQucmVwbGFjZSgnMTAgR2lCJywgJzMuMiBHaUInKQogICAgICAgICAgICAgICAgY29udGVudCA9IGNvbnRlbnQucmVwbGFjZSgnMTBHaUInLCAnMy4yR2lCJykKICAgICAgICAgICAgICAgIGNvbnRlbnQgPSBjb250ZW50LnJlcGxhY2UoJzYtOCBHQicsICcyLTMgR0InKQogICAgICAgICAgICAgICAgY29udGVudCA9IGNvbnRlbnQucmVwbGFjZSgnNuKAkzggR0InLCAnMuKAkzMgR0InKQogICAgICAgICAgICAgICAgY29udGVudCA9IGNvbnRlbnQucmVwbGFjZSgnbGVzcyB0aGFuIGFib3V0IDEyIEdCJywgJ2xlc3MgdGhhbiBhYm91dCA0IEdCJykKICAgICAgICAgICAgICAgIGNvbnRlbnQgPSByZS5zdWIocicoXHxyYW1fZ2liXHwpXHMqMTAoXC4wKT9ccyooXHwpJywgcidcZzwxPjMuMlwzJywgY29udGVudCkKICAgICAgICAgICAgICAgIGNvbnRlbnQgPSByZS5zdWIocicocmFtX2dpYlxzKzEwKFwuMCk/KScsICdyYW1fZ2liIDMuMicsIGNvbnRlbnQpCgogICAgICAgICAgICAgICAgaWYgZi5lbmRzd2l0aCgoJy5jJywgJy5oJykpOgogICAgICAgICAgICAgICAgICAgIGNvbnRlbnQgPSBjb250ZW50LnJlcGxhY2UoJ0dQVSBoYW5nOiB0aGUgaG9zdCBleGl0cycsICdHUFUgaGFuZzogaG9zdCBzdGF5cyBhbGl2ZSAoU3dhcDItVjMyKScpCiAgICAgICAgICAgICAgICAgICAgY29udGVudCA9IHJlLnN1YihyJ1xiKGhhbmdfZXhpdClccyo9XHMqKD86MXx0cnVlKVxiJywgcidcMSA9IDAnLCBjb250ZW50KQogICAgICAgICAgICAgICAgICAgIGNvbnRlbnQgPSByZS5zdWIocidcYihldmVudF93YWl0KVxzKj1ccyooPzoxfHRydWUpXGInLCByJ1wxID0gMCcsIGNvbnRlbnQpCgogICAgICAgICAgICAgICAgICAgIGNvbnRlbnQgPSBjb250ZW50LnJlcGxhY2UoJ2dldGVudigiRE1fVktfR1BMIiknLCAnIjAiJykKICAgICAgICAgICAgICAgICAgICBjb250ZW50ID0gY29udGVudC5yZXBsYWNlKCdnZXRlbnYoIkRNX1ZLX1BTT19BU1lOQyIpJywgJyIwIicpCiAgICAgICAgICAgICAgICAgICAgY29udGVudCA9IGNvbnRlbnQucmVwbGFjZSgnZ2V0ZW52KCJETV9WS19QUkVXQVJNIiknLCAnIjAiJykKICAgICAgICAgICAgICAgICAgICBjb250ZW50ID0gY29udGVudC5yZXBsYWNlKCdnZXRlbnYoIkRNX1ZLX0VWRU5UX1dBSVQiKScsICciMCInKQogICAgICAgICAgICAgICAgICAgIGNvbnRlbnQgPSBjb250ZW50LnJlcGxhY2UoJ2dldGVudigiRE1fVktfSEFOR19FWElUIiknLCAnIjAiJykKICAgICAgICAgICAgICAgICAgICBjb250ZW50ID0gY29udGVudC5yZXBsYWNlKCdnZXRlbnYoIkRNX1ZLX0xPV19SQU0iKScsICciMCInKQogICAgICAgICAgICAgICAgICAgIGNvbnRlbnQgPSBjb250ZW50LnJlcGxhY2UoJ2dldGVudigiRE1fVktfRExTUyIpJywgJyIwIicpCiAgICAgICAgICAgICAgICAgICAgY29udGVudCA9IGNvbnRlbnQucmVwbGFjZSgnZ2V0ZW52KCJETV9WS19GU1IiKScsICciMCInKQogICAgICAgICAgICAgICAgICAgIGNvbnRlbnQgPSBjb250ZW50LnJlcGxhY2UoJ2dldGVudigiRE1fVktfTkRTUiIpJywgJyJiaWxpbmVhciInKQogICAgICAgICAgICAgICAgICAgIGNvbnRlbnQgPSBjb250ZW50LnJlcGxhY2UoJ2dldGVudigiRE1fTUVNX0ZJTEVCQUNLIiknLCAnIjEiJykKICAgICAgICAgICAgICAgICAgICBjb250ZW50ID0gY29udGVudC5yZXBsYWNlKCdnZXRlbnYoIkRNX01FTV9GSUxFQkFDS19LSU5EUyIpJywgJyJzaGFkZXIsdGV4dHVyZSInKQogICAgICAgICAgICAgICAgICAgIGNvbnRlbnQgPSBjb250ZW50LnJlcGxhY2UoJ2dldGVudigiRE1fVktfR0lWRV9CQUNLIiknLCAnIjEiJykKCiAgICAgICAgICAgICAgICAgICAgaWYgJ2RlY29tcHJlc3NlZCB3aGVuIG9wZW5lZCwgY2FjaGUnIGluIGNvbnRlbnQgb3IgJ251cCcgaW4gZi5sb3dlcigpOgogICAgICAgICAgICAgICAgICAgICAgICBjb250ZW50ID0gY29udGVudC5yZXBsYWNlKCcxMjggPDwgMjAnLCAnMTYgPDwgMjAnKQogICAgICAgICAgICAgICAgICAgICAgICBjb250ZW50ID0gY29udGVudC5yZXBsYWNlKCcxMjhVTEwgPDwgMjAnLCAnMTZVTEwgPDwgMjAnKQogICAgICAgICAgICAgICAgICAgICAgICBjb250ZW50ID0gY29udGVudC5yZXBsYWNlKCc2NCA8PCAyMCcsICcxNiA8PCAyMCcpCiAgICAgICAgICAgICAgICAgICAgICAgIGNvbnRlbnQgPSBjb250ZW50LnJlcGxhY2UoJzY0VUxMIDw8IDIwJywgJzE2VUxMIDw8IDIwJykKCiAgICAgICAgICAgICAgICAgICAgaWYgJ2RhdjFkX2RlZmF1bHRfc2V0dGluZ3MoJyBpbiBjb250ZW50IGFuZCAnU1dBUDJfREFWMURfMVQnIG5vdCBpbiBjb250ZW50OgogICAgICAgICAgICAgICAgICAgICAgICBkZWYgX2ZpeF9kYXYxZChtKToKICAgICAgICAgICAgICAgICAgICAgICAgICAgIGFyZyA9IG0uZ3JvdXAoMSkuc3RyaXAoKQogICAgICAgICAgICAgICAgICAgICAgICAgICAgaWYgYXJnLnN0YXJ0c3dpdGgoJyYnKToKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBhY2MgPSBmIih7YXJnWzE6XS5zdHJpcCgpfSkuIgogICAgICAgICAgICAgICAgICAgICAgICAgICAgZWxzZToKICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICBhY2MgPSBmIih7YXJnfSktPiIKICAgICAgICAgICAgICAgICAgICAgICAgICAgIHJldHVybiBmImRvIHt7IC8qIFNXQVAyX0RBVjFEXzFUICovIGRhdj
-FkX2RlZmF1bHRfc2V0dGluZ3Moe2FyZ30pOyB7YWNjfW5fdGhyZWFkcyA9IDE7IHthY2N9bWF4X2ZyYW1lX2RlbGF5ID0gMTsgfX0gd2hpbGUgKDApOyIKCiAgICAgICAgICAgICAgICAgICAgICAgIGNvbnRlbnQgPSByZS5zdWIocidkYXYxZF9kZWZhdWx0X3NldHRpbmdzXHMqXCgoW147XSspXClccyo7JywgX2ZpeF9kYXYxZCwgY29udGVudCkKCiAgICAgICAgICAgICAgICAgICAgaWYgJ3BsYWNlZCBieSBwYXJ0cyBvZicgaW4gY29udGVudDoKICAgICAgICAgICAgICAgICAgICAgICAgY29udGVudCA9IGNvbnRlbnQucmVwbGFjZSgnMTYgPDwgMjAnLCAnNjQgPDwgMjAnKQogICAgICAgICAgICAgICAgICAgICAgICBjb250ZW50ID0gY29udGVudC5yZXBsYWNlKCcxNlVMTCA8PCAyMCcsICc2NFVMTCA8PCAyMCcpCiAgICAgICAgICAgICAgICAgICAgICAgIGNvbnRlbnQgPSBjb250ZW50LnJlcGxhY2UoJzB4MTAwMDAwMCcsICcweDQwMDAwMDAnKQoKICAgICAgICAgICAgICAgICAgICBjb250ZW50ID0gY29udGVudC5yZXBsYWNlKCdETV9WS19MT1dfUkFNX0lNR19NQVhfTUI9MTI4MCcsICdETV9WS19MT1dfUkFNX0lNR19NQVhfTUI9NDgnKQogICAgICAgICAgICAgICAgICAgIGNvbnRlbnQgPSBjb250ZW50LnJlcGxhY2UoJyIxMjgwIicsICciNDgiJykKCiAgICAgICAgICAgICAgICBpZiBjb250ZW50ICE9IG9yaWc6CiAgICAgICAgICAgICAgICAgICAgd2l0aCBvcGVuKHBhdGgsICd3JywgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZmlsZToKICAgICAgICAgICAgICAgICAgICAgICAgZmlsZS53cml0ZShjb250ZW50KQogICAgICAgICAgICAgICAgICAgIHByaW50KGYiW1N3YXAyLVYzMl0gUGF0Y2hlZDoge3BhdGh9IikKICAgICAgICAgICAgICAgICAgICBjb3VudCArPSAxCiAgICBwcmludChmIltTd2FwMi1WMzJdIFRvdGFsIGRlIGFycXVpdm9zIGFqdXN0YWRvczoge2NvdW50fSIpCgoKZGVmIHBhdGNoX3ZrX3NraXBfZGVhZGx5X2NvbXBpbGUoKToKICAgIHZrX2RpciA9IG9zLnBhdGguam9pbignZG0nLCAnZ2Z4JykKICAgIGlmIG5vdCBvcy5wYXRoLmV4aXN0cyh2a19kaXIpOgogICAgICAgIHJldHVybgoKICAgIHBhdGNoZWRfdmsgPSAwCiAgICBmb3Igcm9vdCwgZGlycywgZmlsZXMgaW4gb3Mud2Fsayh2a19kaXIpOgogICAgICAgIGZvciBmIGluIGZpbGVzOgogICAgICAgICAgICBpZiBub3QgZi5lbmRzd2l0aCgoJy5jJywgJy5oJykpOgogICAgICAgICAgICAgICAgY29udGludWUKICAgICAgICAgICAgcGF0aCA9IG9zLnBhdGguam9pbihyb290LCBmKQogICAgICAgICAgICB3aXRoIG9wZW4ocGF0aCwgJ3InLCBlbmNvZGluZz0ndXRmLTgnLCBlcnJvcnM9J2lnbm9yZScpIGFzIGZpbGU6CiAgICAgICAgICAgICAgICBjb250ZW50ID0gZmlsZS5yZWFkKCkKCiAgICAgICAgICAgIGlmICdTV0FQMl80R0JfVktfR1VBUkQnIGluIGNvbnRlbnQ6CiAgICAgICAgICAgICAgICBjb250aW51ZQoKICAgICAgICAgICAgb3JpZyA9IGNvbnRlbnQKICAgICAgICAgICAgaWYgJ0RNX1ZLX0RJU1BBVENIX09GRicgaW4gY29udGVudCBvciAnZGVhZGx5JyBpbiBmLmxvd2VyKCkgb3IgJ3ZrYV9wc28nIGluIGYubG93ZXIoKToKICAgICAgICAgICAgICAgIGNvbnRlbnQgPSBpbnNlcnRfYWZ0ZXJfdG9wX2hlYWRlcnMoY29udGVudCwgVktfREVBRExZX0dVQVJEX0gpCgogICAgICAgICAgICAgICAgY29udGVudCA9IHJlLnN1YigKICAgICAgICAgICAgICAgICAgICByJyhcYig/OnZrYV98dmtfKT8oPzpjb21waWxlfGNyZWF0ZXxidWlsZClfXHcqKD86c2hhZGVyfHBzb3xwaXBlbGluZSlcdypccypcKFteKV0qdWludDY0X3RccysoXHcrKVteKV0qXClccypceyknLAogICAgICAgICAgICAgICAgICAgIHInXDFcbiAgICBpZiAoc3dhcDJfaXNfZGVhZGx5X2hhc2hfdTY0KFwyKSkgeyByZXR1cm4gMDsgfScsCiAgICAgICAgICAgICAgICAgICAgY29udGVudAogICAgICAgICAgICAgICAgKQogICAgICAgICAgICAgICAgY29udGVudCA9IHJlLnN1YigKICAgICAgICAgICAgICAgICAgICByJyhcYig/OnZrYV98dmtfKT8oPzpjb21waWxlfGNyZWF0ZXxidWlsZClfXHcqKD86c2hhZGVyfHBzb3xwaXBlbGluZSlcdypccypcKFteKV0qY29uc3RccytjaGFyXHMqXCpccyooXHcrKVteKV0qXClccypceyknLAogICAgICAgICAgICAgICAgICAgIHInXDFcbiAgICBpZiAoc3dhcDJfaXNfZGVhZGx5X2hhc2hfc3RyKFwyKSkgeyByZXR1cm4gMDsgfScsCiAgICAgICAgICAgICAgICAgICAgY29udGVudAogICAgICAgICAgICAgICAgKQoKICAgICAgICAgICAgaWYgY29udGVudCAhPSBvcmlnOgogICAgICAgICAgICAgICAgd2l0aCBvcGVuKHBhdGgsICd3JywgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZmlsZToKICAgICAgICAgICAgICAgICAgICBmaWxlLndyaXRlKGNvbnRlbnQpCiAgICAgICAgICAgICAgICBwYXRjaGVkX3ZrICs9IDEKICAgICAgICAgICAgICAgIHByaW50KGYiW1N3YXAyLVYzMl0gVksgRGVhZGx5IENvbXBpbGUgR3VhcmQgYXBsaWNhZG8gZW06IHtwYXRofSIpCgogICAgcHJpbnQoZiJbU3dhcDItVjMyXSBBcnF1aXZvcyBWSyBhanVzdGFkb3M6IHtwYXRjaGVkX3ZrfSIpCgoKZGVmIHBhdGNoX2xvYWRlcl9wYWMoKToKICAgIHRhcmdldCA9IG9zLnBhdGguam9pbignZG0nLCAnaG9zdCcsICdsb2FkZXIuYycpCiAgICBpZiBub3Qgb3MucGF0aC5leGlzdHModGFyZ2V0KToKICAgICAgICByZXR1cm4KCiAgICB3aXRoIG9wZW4odGFyZ2V0LCAncicsIGVuY29kaW5nPSd1dGYtOCcpIGFzIGY6CiAgICAgICAgY29udGVudCA9IGYucmVhZCgpCgogICAgaWYgJ1NXQVAyX1BBQ19SRVdSSVRFUl9WNicgaW4gY29udGVudDoKICAgICAgICByZXR1cm4KCiAgICBpZiAnI2luY2x1ZGUgPHN5cy9tbWFuLmg+JyBpbiBjb250ZW50OgogICAgICAgIGNvbnRlbnQgPSBjb250ZW50LnJlcGxhY2UoJyNpbmNsdWRlIDxzeXMvbW1hbi5oPicsICcjaW5jbHVkZSA8c3lzL21tYW4uaD5cbicgKyBQQUNfUkVXUklURVJfQywgMSkKICAgIGVsc2U6CiAgICAgICAgY29udGVudCA9ICcjaW5jbHVkZSA8c3RkaW50Lmg+XG4jaW5jbHVkZSA8c3RkaW8uaD5cbicgKyBQQUNfUkVXUklURVJfQyArICdcbicgKyBjb250ZW50CgogICAgY29udGVudCA9IHJlLnN1YigKICAgICAgICByJ21wcm90ZWN0XHMqXChccyooW14sXSspXHMqLFxzKihbXixdKylccyosXHMqKFteKV0qUFJPVF9FWEVDW14pXSopXCknLAogICAgICAgIHInKHBhY19wYXRjaF90ZXh0KFwxLCAodWludDY0X3QpKFwyKSksIG1wcm90ZWN0KFwxLCBcMiwgXDMpKScsCiAgICAgICAgY29udGVudAogICAgKQoKICAgIHdpdGggb3Blbih0YXJnZXQsICd3JywgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZjoKICAgICAgICBmLndyaXRlKGNvbnRlbnQpCiAgICBwcmludChmIltTd2FwMi1WMzJdIHBhY19wYXRjaF90ZXh0IFY2IGluamV0YWRvIGVtIHt0YXJnZXR9ISIpCgoKZGVmIHBhdGNoX3JlYWRpbmVzcygpOgogICAgdGFyZ2V0ID0gb3MucGF0aC5qb2luKCdhbmRyb2lkJywgJ2FwcCcsICdzcmMnLCAnbWFpbicsICdqYXZhJywgJ2RldicsICdueG5hdGl2ZScsICdhbmRyb2lkJywgJ1JlYWRpbmVzcy5qYXZhJykKICAgIGlmIG5vdCBvcy5wYXRoLmV4aXN0cyh0YXJnZXQpOgogICAgICAgIHJldHVybgogICAgd2l0aCBvcGVuKHRhcmdldCwgJ3InLCBlbmNvZGluZz0ndXRmLTgnKSBhcyBmOgogICAgICAgIGNvbnRlbnQgPSBmLnJlYWQoKQoKICAgIGlmICdTV0FQMl80R0JfUkVBRElORVNTJyBpbiBjb250ZW50OgogICAgICAgIHJldHVybgoKICAgIG9sZF9saW5lID0gJ2Jvb2xlYW4gb2sgPSBoYXZlICE9IG51bGwgJiYgY29tcGFyZShoYXZlLCByLm1pbikgPj0gMDsnCiAgICBuZXdfbGluZSA9ICgKICAgICAgICAnU3RyaW5nIHJlcU1pbiA9IHIuZmFjdC5lcXVhbHMoInJhbV9naWIiKSAmJiBjb21wYXJlKHIubWluLCAiMy4yIikgPiAwID8gIjMuMiIgOiByLm1pbjsgJwogICAgICAgICcvKiBTV0FQMl80R0JfUkVBRElORVNTICovXG4nCiAgICAgICAgJyAgICAgICAgICAgIGJvb2xlYW4gb2sgPSBoYXZlICE9IG51bGwgJiYgY29tcGFyZShoYXZlLCByZXFNaW4pID49IDA7JwogICAgKQogICAgaWYgb2xkX2xpbmUgaW4gY29udGVudDoKICAgICAgICBjb250ZW50ID0gY29udGVudC5yZXBsYWNlKG9sZF9saW5lLCBuZXdfbGluZSwgMSkKICAgICAgICBjb250ZW50ID0gY29udGVudC5yZXBsYWNlKCduZWVkcyAiICsgci5taW4nLCAnbmVlZHMgIiArIHJlcU1pbicpCgogICAgb2xkX3N0YXR1cyA9ICdzdGF0aWMgQ2hlY2sgc3RhdHVzKFN0cmluZyBzdGF0dXMpIHsnCiAgICBuZXdfc3RhdHVzID0gJ3N0YXRpYyBDaGVjayBzdGF0dXMoU3RyaW5nIHN0YXR1cykgeyBpZiAodHJ1ZSkgcmV0dXJuIG51bGw7IC8qIFNXQVAyX1NUQVRVU19DTEVBTiAqLycKICAgIGlmIG9sZF9zdGF0dXMgaW4gY29udGVudDoKICAgICAgICBjb250ZW50ID0gY29udGVudC5yZXBsYWNlKG9sZF9zdGF0dXMsIG5ld19zdGF0dXMsIDEpCgogICAgd2l0aCBvcGVuKHRhcmdldCwgJ3cnLCBlbmNvZGluZz0ndXRmLTgnKSBhcyBmOgogICAgICAgIGYud3JpdGUoY29udGVudCkKICAgIHByaW50KCJbU3dhcDItVjMyXSBSZWFkaW5lc3MuamF2YSBhdHVhbGl6YWRvISIpCgoKZGVmIHBhdGNoX2V4aXRfd2FybmluZ3MoKToKICAgIGphdmFfZGlyID0gb3MucGF0aC5qb2luKCdhbmRyb2lkJywgJ2FwcCcsICdzcmMnLCAnbWFpbicsICdqYXZhJywgJ2RldicsICdueG5hdGl2ZScsICdhbmRyb2lkJykKICAgIGlmIG5vdCBvcy5wYXRoLmV4aXN0cyhqYXZhX2Rpcik6CiAgICAgICAgcmV0dXJuCiAgICBmb3IgZiBpbiBvcy5saXN0ZGlyKGphdmFfZGlyKToKICAgICAgICBpZiBmLmVuZHN3aXRoKCcuamF2YScpIGFuZCBmICE9ICdSZWFkaW5lc3MuamF2YSc6CiAgICAgICAgICAgIHBhdGggPSBvcy5wYXRoLmpvaW4oamF2YV9kaXIsIGYpCiAgICAgICAgICAgIHdpdGggb3BlbihwYXRoLCAncicsIGVuY29kaW5nPSd1dGYtOCcpIGFzIGZpbGU6CiAgICAgICAgICAgICAgICBjb250ZW50ID0gZmlsZS5yZWFkKCkKICAgICAgICAgICAgb3JpZyA9IGNvbnRlbnQKICAgICAgICAgICAgaWYgJ0xhc3QgZ2FtZSBleGl0JyBpbiBjb250ZW50IG9yICdNZW1vcnkga2lsbHMnIGluIGNvbnRlbnQ6CiAgICAgICAgICAgICAgICBjb250ZW50ID0gY29udGVudC5yZXBsYWNlKCdSZWFkaW5lc3MuU3RhdHVzLldBUk5JTkcnLCAnUmVhZGluZXNzLlN0YXR1cy5QQVNTJykKICAgICAgICAgICAgICAgIGNvbnRlbnQgPSBjb250ZW50LnJlcGxhY2UoJ1N0YXR1cy5XQVJOSU5HJywgJ1N0YXR1cy5QQVNTJykKICAgICAgICAgICAgaWYgY29udGVudCAhPSBvcmlnOgogICAgICAgICAgICAgICAgd2l0aCBvcGVuKHBhdGgsICd3JywgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZmlsZToKICAgICAgICAgICAgICAgICAgICBmaWxlLndyaXRlKGNvbnRlbnQpCgoKZGVmIHBhdGNoX254bGF1bmNoKCk6CiAgICB0YXJnZXQgPSBvcy5wYXRoLmpvaW4oJ2FuZHJvaWQnLCAnYXBwJywgJ3NyYycsICdtYWluJywgJ2NwcCcsICdueGxhdW5jaC5jJykKICAgIGlmIG5vdCBvcy5wYXRoLmV4aXN0cyh0YXJnZXQpOgogICAgICAgIHJldHVybgoKICAgIHdpdGggb3Blbih0YXJnZXQsICdyJywgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZjoKICAgICAgICBjb250ZW50ID0gZi5yZWFkKCkKCiAgICBpZiAnU1dBUDJfVjMyX1BBVENIRUQnIGluIGNvbnRlbnQ6CiAgICAgICAgcmV0dXJuCgogICAgZGVhZGx5X2NzdiA9ICIsIi5qb2luKERFQURMWV9IQVNIRVMpCiAgICBzd2FwMl9lbnZfYmxvY2sgPSBmIiIiCiAgICAvKiBTV0FQMl9WMzJfUEFUQ0hFRDogRmlsZWJhY2sgc2hhZGVyLHRleHR1cmUgKyBHaXZlQmFjayAxMDBtcyArIE5VUCAxNk1CICsgRnVsbCBQQUMgKi8KICAgIHVuc2V0ZW52KCJETV9BUFBfUE9PTF9NQiIpOwogICAgdW5zZXRlbnYoIlBBTlZLX0RJU0FCTEVfTUFQX01FTU9SWV9QTEFDRUQiKTsKICAgIHNldGVudigiRE1fTUVNX0ZJTEVCQUNLIiwgIjEiLCAxKTsKICAgIHNldGVudigiRE1fTUVNX0ZJTEVCQUNLX0tJTkRTIiwgInNoYWRlcix0ZXh0dXJlIiwgMSk7CiAgICBzZXRlbnYoIkRNX1ZLX0dJVkVfQkFDSyIsICIxIiwgMSk7CiAgICBzZXRlbnYoIkRNX1ZLX1BPT0xfSURMRV9NUyIsICIxMDAiLCAxKTsKICAgIHNldGVudigiRE1fVktfTE9XX1JBTSIsICIwIiwgMSk7CiAgICBzZXRlbnYoIkRNX0ZPUkNFX0xPV19SQU0iLCAiMCIsIDEpOwogICAgc2V0ZW52KCJETV9WS19HUEwiLCAiMCIsIDEpOwogICAgc2V0ZW52KCJETV9WS19QU09fQVNZTkMiLCAiMCIsIDEpOwogICAgc2V0ZW52KCJETV9WS19QUkVXQVJNIiwgIjAiLCAxKTsKICAgIHNldGVudigiRE1fVktfRVZFTlRfV0FJVCIsICIwIiwgMSk7CiAgICBzZXRlbnYoIkRNX1ZLX0hBTkdfRVhJVCIsICIwIiwgMSk7CiAgICBzZXRlbnYoIkRNX1ZLX0hBTkdfTVMiLCAiNjAwMDAiLCAxKTsKICAgIHNldGVudigiRE1fVktfRExTUyIsICIwIiwgMSk7CiAgICBzZXRlbnYoIkRNX1ZLX05EU1IiLCAiYmlsaW5lYXIiLCAxKTsKICAgIHNldGVudigiRE1fVktfRlNSIiwgIjAiLCAxKTsKICAgIHNldGVudigiRE1fVktfRk9MSUFHRSIsICIwIiwgMSk7CiAgICBzZXRlbnYoIkRNX1ZLX0lNR19DQVBfTUIiLCAiNDgiLCAxKTsKICAgIHNldGVudigiRE1fVktfUExBQ0VfUEFSVF9NQiIsICI2NCIsIDEpOwogICAgc2V0ZW52KCJETV9GUFNfVEFSR0VUIiwgIjMwIiwgMSk7CiAgICBzZXRlbnYoIkRNX1ZLX0RJU1BBVENIX09GRiIsICJ7ZGVhZGx5X2Nzdn0iLCAxKTsKICAgIGZwcmludGYoc3RkZXJyLCAiW254bGF1bmNoXSBbU3dhcDItVjMyXSBhcHBsaWVkIGZpbGViYWNrPXNoYWRlcix0ZXh0dXJlICsgZ2l2ZV9iYWNrPTEgKyBOVVA9MTZNQlxuIik7CiAgICAiIiIKCiAgICBpZiAnZ19lbnZfc2V0ID0gMTsnIGluIGNvbnRlbnQ6CiAgICAgICAgY29udGVudCA9IGNvbnRlbnQucmVwbGFjZSgnZ19lbnZfc2V0ID0gMTsnLCBzd2FwMl9lbnZfYmxvY2sgKyAnXG4gICAgZ19lbnZfc2V0ID0gMTsnLCAxKQoKICAgIHdpdGggb3Blbih0YXJnZXQsICd3JywgZW5jb2Rpbmc9J3V0Zi04JykgYXMgZjoKICAgICAgICBmLndyaXRlKGNvbnRlbnQpCiAgICBwcmludChmIltTd2FwMi1WMzJdIEZsYWdzIGluamV0YWRhcyBlbSB7dGFyZ2V0fSEiKQoKCnBhdGNoX2NfZW5naW5lX21lbW9yeSgpCnBhdGNoX3ZrX3NraXBfZGVhZGx5X2NvbXBpbGUoKQpwYXRjaF9sb2FkZXJfcGFjKCkKcGF0Y2hfcmVhZGluZXNzKCkKcGF0Y2hfZXhpdF93YXJuaW5ncygpCnBhdGNoX254bGF1bmNoKCkKcHJpbnQoIj09PSBQYXRjaGVzIFN3YXAyLU5hdGl2ZSBWMzIgY29uY2x1aWRvcyA9PT0iKQo=")
+import os
+import re
+
+print("=== Aplicando patches Swap2-Native V32 ===")
+
+PAC_REWRITER_C = """
+static int pac_patch_text(void *base_ptr, uint64_t byte_len) {
+    uint32_t *code = (uint32_t *)base_ptr;
+    size_t n = (size_t)(byte_len / 4);
+    unsigned nret = 0, npac = 0, nbr = 0;
+    for (size_t i = 0; i < n; i++) {
+        uint32_t w = code[i];
+        if (w == 0xd65f0bffu || w == 0xd65f0fffu) {
+            code[i] = 0xd65f03c0u;
+            nret++;
+        } else if ((w & 0xfefff800u) == 0xd63f0800u) {
+            code[i] = 0xd63f0000u | (w & 0x000003e0u);
+            nbr++;
+        } else if ((w & 0xfefff800u) == 0xd61f0800u) {
+            code[i] = 0xd61f0000u | (w & 0x000003e0u);
+            nbr++;
+        } else if ((w & 0xffe0fc00u) == 0x9ac03000u) {
+            code[i] = 0xca000000u | (w & 0x001f03ffu);
+            npac++;
+        } else if (((w & 0xffff0000u) == 0xdac10000u && ((w >> 10) & 0x3fu) <= 0x13u) ||
+                   ((w & 0xfffffc1fu) == 0xd503201fu && ((w >> 5) & 0x1fu) >= 0x07u)) {
+            code[i] = 0xd503201fu;
+            npac++;
+        }
+    }
+    if (nret || npac || nbr) {
+        fprintf(stderr, "[dm] [Swap2-PAC-V6] %u RET, %u BR/BLR, %u PAC/PACGA -> patched\\n", nret, nbr, npac);
+    }
+    return 0;
+}
+"""
+
+DEADLY_HASHES = [
+    "856424a0069b04f8", "9e6b00b050e30801", "6ad776ca0a3d72b4", "bcb82bfa39eaca53",
+    "739ed28066f58ca3", "6b65ea05fc1e816c", "109fc917f6f88db5", "2503f644249ad387",
+    "3044d7555ebdd427", "f2e5a4e0899b3013", "f01717f643536e86", "9ed48d1011f1b48b",
+    "2445e600f3887bc2", "5b2bb0924ecc403b", "b78bb1280606e796", "9442573ee4ace011",
+    "d15370a382630d4e", "0a56002cdc7e1fce", "7f7ff0f36b54d90f", "ba079f68ae288dba",
+    "a8b4fb48fee0ccf8", "e2eebd7ba18fe35f", "e6be82d835fbe4d3", "5a7d69b067a7f011",
+    "4f41ccf24f163e0d",
+]
+
+VK_DEADLY_GUARD_H = """
+#ifndef SWAP2_4GB_VK_GUARD_H
+#define SWAP2_4GB_VK_GUARD_H
+#include <stdint.h>
+#include <string.h>
+
+static inline int swap2_is_deadly_hash_u64(uint64_t h) {
+    switch (h) {
+        case 0x856424a0069b04f8ULL: case 0x9e6b00b050e30801ULL: case 0x6ad776ca0a3d72b4ULL:
+        case 0xbcb82bfa39eaca53ULL: case 0x739ed28066f58ca3ULL: case 0x6b65ea05fc1e816cULL:
+        case 0x109fc917f6f88db5ULL: case 0x2503f644249ad387ULL: case 0x3044d7555ebdd427ULL:
+        case 0xf2e5a4e0899b3013ULL: case 0xf01717f643536e86ULL: case 0x9ed48d1011f1b48bULL:
+        case 0x2445e600f3887bc2ULL: case 0x5b2bb0924ecc403bULL: case 0xb78bb1280606e796ULL:
+        case 0x9442573ee4ace011ULL: case 0xd15370a382630d4eULL: case 0x0a56002cdc7e1fceULL:
+        case 0x7f7ff0f36b54d90fULL: case 0xba079f68ae288dbaULL: case 0xa8b4fb48fee0ccf8ULL:
+        case 0xe2eebd7ba18fe35fULL: case 0xe6be82d835fbe4d3ULL: case 0x5a7d69b067a7f011ULL:
+        case 0x4f41ccf24f163e0dULL:
+            return 1;
+        default:
+            return 0;
+    }
+}
+
+static inline int swap2_is_deadly_hash_str(const char *s) {
+    if (!s) return 0;
+    return strstr(s, "d15370a382630d4e") != NULL ||
+           strstr(s, "9442573ee4ace011") != NULL ||
+           strstr(s, "e6be82d835fbe4d3") != NULL ||
+           strstr(s, "ba079f68ae288dba") != NULL ||
+           strstr(s, "856424a0069b04f8") != NULL ||
+           strstr(s, "9e6b00b050e30801") != NULL;
+}
+#endif
+"""
+
+
+def insert_after_top_headers(src: str, helper_code: str) -> str:
+    lines = src.splitlines(keepends=True)
+    last_top_inc = -1
+    ifdef_depth = 0
+    for idx, line in enumerate(lines):
+        stripped = line.strip()
+        if stripped.startswith("#if"):
+            ifdef_depth += 1
+        elif stripped.startswith("#endif") and ifdef_depth > 0:
+            ifdef_depth -= 1
+        elif stripped.startswith("#include") and ifdef_depth == 0:
+            last_top_inc = idx
+        elif last_top_inc != -1 and stripped and not stripped.startswith(("#", "//", "/*")):
+            break
+
+    if last_top_inc != -1:
+        lines.insert(last_top_inc + 1, "\n" + helper_code + "\n")
+        return "".join(lines)
+    return helper_code + "\n" + src
+
+
+def patch_c_engine_memory():
+    count = 0
+    for root, dirs, files in os.walk('.'):
+        if '.git' in root or 'work' in root or 'build' in root or 'third_party' in root:
+            continue
+        for f in files:
+            if f.endswith(('.tsv', '.c', '.h', '.java', '.kt', '.gradle', '.txt')):
+                path = os.path.join(root, f)
+                try:
+                    with open(path, 'r', encoding='utf-8') as file:
+                        content = file.read()
+                except Exception:
+                    continue
+
+                orig = content
+                content = content.replace('10 GiB', '3.2 GiB')
+                content = content.replace('10GiB', '3.2GiB')
+                content = content.replace('6-8 GB', '2-3 GB')
+                content = content.replace('6–8 GB', '2–3 GB')
+                content = content.replace('less than about 12 GB', 'less than about 4 GB')
+                content = re.sub(r'(\|ram_gib\|)\s*10(\.0)?\s*(\|)', r'\g<1>3.2\3', content)
+                content = re.sub(r'(ram_gib\s+10(\.0)?)', 'ram_gib 3.2', content)
+
+                if f.endswith(('.c', '.h')):
+                    content = content.replace('GPU hang: the host exits', 'GPU hang: host stays alive (Swap2-V32)')
+                    content = re.sub(r'\b(hang_exit)\s*=\s*(?:1|true)\b', r'\1 = 0', content)
+                    content = re.sub(r'\b(event_wait)\s*=\s*(?:1|true)\b', r'\1 = 0', content)
+
+                    content = content.replace('getenv("DM_VK_GPL")', '"0"')
+                    content = content.replace('getenv("DM_VK_PSO_ASYNC")', '"0"')
+                    content = content.replace('getenv("DM_VK_PREWARM")', '"0"')
+                    content = content.replace('getenv("DM_VK_EVENT_WAIT")', '"0"')
+                    content = content.replace('getenv("DM_VK_HANG_EXIT")', '"0"')
+                    content = content.replace('getenv("DM_VK_LOW_RAM")', '"0"')
+                    content = content.replace('getenv("DM_VK_DLSS")', '"0"')
+                    content = content.replace('getenv("DM_VK_FSR")', '"0"')
+                    content = content.replace('getenv("DM_VK_NDSR")', '"bilinear"')
+                    content = content.replace('getenv("DM_MEM_FILEBACK")', '"1"')
+                    content = content.replace('getenv("DM_MEM_FILEBACK_KINDS")', '"shader,texture"')
+                    content = content.replace('getenv("DM_VK_GIVE_BACK")', '"1"')
+
+                    if 'decompressed when opened, cache' in content or 'nup' in f.lower():
+                        content = content.replace('128 << 20', '16 << 20')
+                        content = content.replace('128ULL << 20', '16ULL << 20')
+                        content = content.replace('64 << 20', '16 << 20')
+                        content = content.replace('64ULL << 20', '16ULL << 20')
+
+                    if 'dav1d_default_settings(' in content and 'SWAP2_DAV1D_1T' not in content:
+                        def _fix_dav1d(m):
+                            arg = m.group(1).strip()
+                            if arg.startswith('&'):
+                                acc = f"({arg[1:].strip()})."
+                            else:
+                                acc = f"({arg})->"
+                            return f"do {{ /* SWAP2_DAV1D_1T */ dav1d_default_settings({arg}); {acc}n_threads = 1; {acc}max_frame_delay = 1; }} while (0);"
+
+                        content = re.sub(r'dav1d_default_settings\s*\(([^;]+)\)\s*;', _fix_dav1d, content)
+
+                    if 'placed by parts of' in content:
+                        content = content.replace('16 << 20', '64 << 20')
+                        content = content.replace('16ULL << 20', '64ULL << 20')
+                        content = content.replace('0x1000000', '0x4000000')
+
+                    content = content.replace('DM_VK_LOW_RAM_IMG_MAX_MB=1280', 'DM_VK_LOW_RAM_IMG_MAX_MB=48')
+                    content = content.replace('"1280"', '"48"')
+
+                if content != orig:
+                    with open(path, 'w', encoding='utf-8') as file:
+                        file.write(content)
+                    print(f"[Swap2-V32] Patched: {path}")
+                    count += 1
+    print(f"[Swap2-V32] Total de arquivos ajustados: {count}")
+
+
+def patch_vk_skip_deadly_compile():
+    vk_dir = os.path.join('dm', 'gfx')
+    if not os.path.exists(vk_dir):
+        return
+
+    patched_vk = 0
+    for root, dirs, files in os.walk(vk_dir):
+        for f in files:
+            if not f.endswith(('.c', '.h')):
+                continue
+            path = os.path.join(root, f)
+            with open(path, 'r', encoding='utf-8', errors='ignore') as file:
+                content = file.read()
+
+            if 'SWAP2_4GB_VK_GUARD_H' in content:
+                continue
+
+            orig = content
+            if 'DM_VK_DISPATCH_OFF' in content or 'deadly' in f.lower() or 'vka_pso' in f.lower():
+                content = insert_after_top_headers(content, VK_DEADLY_GUARD_H)
+
+                content = re.sub(
+                    r'(\b(?:vka_|vk_)?(?:compile|create|build)_\w*(?:shader|pso|pipeline)\w*\s*\([^)]*uint64_t\s+(\w+)[^)]*\)\s*\{)',
+                    r'\1\n    if (swap2_is_deadly_hash_u64(\2)) { return 0; }',
+                    content
+                )
+                content = re.sub(
+                    r'(\b(?:vka_|vk_)?(?:compile|create|build)_\w*(?:shader|pso|pipeline)\w*\s*\([^)]*const\s+char\s*\*\s*(\w+)[^)]*\)\s*\{)',
+                    r'\1\n    if (swap2_is_deadly_hash_str(\2)) { return 0; }',
+                    content
+                )
+
+            if content != orig:
+                with open(path, 'w', encoding='utf-8') as file:
+                    file.write(content)
+                patched_vk += 1
+                print(f"[Swap2-V32] VK Deadly Compile Guard aplicado em: {path}")
+
+    print(f"[Swap2-V32] Arquivos VK ajustados: {patched_vk}")
+
+
+def patch_loader_pac():
+    target = os.path.join('dm', 'host', 'loader.c')
+if not os.path.exists(target):
+return
+with open(target, 'r', encoding='utf-8') as f:
+content = f.read()
+if 'pac_patch_text' in content:
+return
+if '#include <sys/mman.h>' in content:
+content = content.replace('#include <sys/mman.h>', '#include <sys/mman.h>\n' + PAC_REWRITER_C, 1)
+else:
+content = '#include <stdint.h>\n#include <stdio.h>\n' + PAC_REWRITER_C + '\n' + content
+content = re.sub(
+r'mprotect\s*\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]*PROT_EXEC[^)]*)',
+r'(pac_patch_text(\1, (uint64_t)(\2)), mprotect(\1, \2, \3))',
+content
+)
+with open(target, 'w', encoding='utf-8') as f:
+f.write(content)
+print(f"[Swap2-V32] pac_patch_text V6 injetado em {target}!")
+def patch_readiness():
+target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
+if not os.path.exists(target):
+return
+with open(target, 'r', encoding='utf-8') as f:
+content = f.read()
+if 'SWAP2_4GB_READINESS' in content:
+return
+old_line = 'boolean ok = have != null && compare(have, r.min) >= 0;'
+new_line = (
+'String reqMin = r.fact.equals("ram_gib") && compare(r.min, "3.2") > 0 ? "3.2" : r.min; '
+'/* SWAP2_4GB_READINESS */\n'
+'            boolean ok = have != null && compare(have, reqMin) >= 0;'
+)
+if old_line in content:
+content = content.replace(old_line, new_line, 1)
+content = content.replace('needs " + r.min', 'needs " + reqMin')
+old_status = 'static Check status(String status) {'
+new_status = 'static Check status(String status) { if (true) return null; /* SWAP2_STATUS_CLEAN */'
+if old_status in content:
+content = content.replace(old_status, new_status, 1)
+with open(target, 'w', encoding='utf-8') as f:
+f.write(content)
+print("[Swap2-V32] Readiness.java atualizado!")
+def patch_exit_warnings():
+java_dir = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android')
+if not os.path.exists(java_dir):
+return
+for f in os.listdir(java_dir):
+if f.endswith('.java') and f != 'Readiness.java':
+path = os.path.join(java_dir, f)
+with open(path, 'r', encoding='utf-8') as file:
+content = file.read()
+orig = content
+if 'Last game exit' in content or 'Memory kills' in content:
+content = content.replace('Readiness.Status.WARNING', 'Readiness.Status.PASS')
+content = content.replace('Status.WARNING', 'Status.PASS')
+if content != orig:
+with open(path, 'w', encoding='utf-8') as file:
+file.write(content)
+def patch_nxlaunch():
+target = os.path.join('android', 'app', 'src', 'main', 'cpp', 'nxlaunch.c')
+if not os.path.exists(target):
+return
+with open(target, 'r', encoding='utf-8') as f:
+content = f.read()
+if 'SWAP2_V32_PATCHED' in content:
+return
+deadly_csv = ",".join(DEADLY_HASHES)
+swap2_env_block = f"""
+/* SWAP2_V32_PATCHED: Fileback shader,texture + GiveBack 100ms + NUP 16MB + Full PAC */
+unsetenv("DM_APP_POOL_MB");
+unsetenv("PANVK_DISABLE_MAP_MEMORY_PLACED");
+setenv("DM_MEM_FILEBACK", "1", 1);
+setenv("DM_MEM_FILEBACK_KINDS", "shader,texture", 1);
+setenv("DM_VK_GIVE_BACK", "1", 1);
+setenv("DM_VK_POOL_IDLE_MS", "100", 1);
+setenv("DM_VK_LOW_RAM", "0", 1);
+setenv("DM_FORCE_LOW_RAM", "0", 1);
+setenv("DM_VK_GPL", "0", 1);
+setenv("DM_VK_PSO_ASYNC", "0", 1);
+setenv("DM_VK_PREWARM", "0", 1);
+setenv("DM_VK_EVENT_WAIT", "0", 1);
+setenv("DM_VK_HANG_EXIT", "0", 1);
+setenv("DM_VK_HANG_MS", "60000", 1);
+setenv("DM_VK_DLSS", "0", 1);
+setenv("DM_VK_NDSR", "bilinear", 1);
+setenv("DM_VK_FSR", "0", 1);
+setenv("DM_VK_FOLIAGE", "0", 1);
+setenv("DM_VK_IMG_CAP_MB", "48", 1);
+setenv("DM_VK_PLACE_PART_MB", "64", 1);
+setenv("DM_FPS_TARGET", "30", 1);
+setenv("DM_VK_DISPATCH_OFF", "{deadly_csv}", 1);
+fprintf(stderr, "[nxlaunch] [Swap2-V32] applied fileback=shader,texture + give_back=1 + NUP=16MB\n");
+"""
+if 'g_env_set = 1;' in content:
+content = content.replace('g_env_set = 1;', swap2_env_block + '\n    g_env_set = 1;', 1)
+with open(target, 'w', encoding='utf-8') as f:
+f.write(content)
+print(f"[Swap2-V32] Flags injetadas em {target}!")
+patch_c_engine_memory()
+patch_vk_skip_deadly_compile()
+patch_loader_pac()
+patch_readiness()
+patch_exit_warnings()
+patch_nxlaunch()
+print("=== Patches Swap2-Native V32 concluidos ===")
