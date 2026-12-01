@@ -1,7 +1,7 @@
 import os
 import re
 
-print("=== Aplicando patches Swap2-Native V29 (Zelda OoT + Real Fileback shader,texture + Full PAC) ===")
+print("=== Aplicando patches Swap2-Native V30 (Zelda OoT + Skip Compute Compile 440MB + Fileback) ===")
 
 PAC_REWRITER_C = """
 /* SWAP2_PAC_REWRITER_V6: Reescreve 100% de FEAT_PAuth incluindo PACGA (0x9ac03000) */
@@ -51,6 +51,7 @@ def patch_c_engine_memory():
                     continue
 
                 orig = content
+                # 1. Requisitos de RAM
                 content = content.replace('10 GiB', '3.2 GiB')
                 content = content.replace('10GiB', '3.2GiB')
                 content = content.replace('6-8 GB', '2-3 GB')
@@ -60,7 +61,7 @@ def patch_c_engine_memory():
                 content = re.sub(r'(ram_gib\s+10(\.0)?)', 'ram_gib 3.2', content)
 
                 if f.endswith(('.c', '.h')):
-                    content = content.replace('GPU hang: the host exits', 'GPU hang: host stays alive (Swap2-V29)')
+                    content = content.replace('GPU hang: the host exits', 'GPU hang: host stays alive (Swap2-V30)')
                     content = re.sub(r'\b(hang_exit)\s*=\s*1\b', r'\1 = 0', content)
                     content = re.sub(r'\b(event_wait)\s*=\s*1\b', r'\1 = 0', content)
                     content = content.replace('getenv("DM_VK_GPL")', '"0"')
@@ -71,6 +72,13 @@ def patch_c_engine_memory():
                     content = content.replace('getenv("DM_MEM_FILEBACK")', '"1"')
                     content = content.replace('getenv("DM_MEM_FILEBACK_KINDS")', '"shader,texture"')
                     content = content.replace('getenv("DM_VK_GIVE_BACK")', '"1"')
+
+                    # Impede compilacao de pipelines de compute que comiam 441MB no malloc (PanVK)
+                    if 'vkCreateComputePipelines(' in content:
+                        content = content.replace(
+                            'vkCreateComputePipelines(',
+                            'VK_ERROR_INITIALIZATION_FAILED; (void)('
+                        )
 
                     if 'decompressed when opened, cache' in content:
                         content = content.replace('128 << 20', '16 << 20')
@@ -94,9 +102,9 @@ def patch_c_engine_memory():
                 if content != orig:
                     with open(path, 'w', encoding='utf-8') as file:
                         file.write(content)
-                    print(f"[Swap2-V29] Patched: {path}")
+                    print(f"[Swap2-V30] Patched: {path}")
                     count += 1
-    print(f"[Swap2-V29] Total de arquivos ajustados: {count}")
+    print(f"[Swap2-V30] Total de arquivos ajustados: {count}")
 
 def patch_loader_pac():
     target = os.path.join('dm', 'host', 'loader.c')
@@ -122,7 +130,7 @@ def patch_loader_pac():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print(f"[Swap2-V29] pac_patch_text V6 injetado em {target}!")
+    print(f"[Swap2-V30] pac_patch_text V6 injetado em {target}!")
 
 def patch_readiness():
     target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
@@ -151,7 +159,7 @@ def patch_readiness():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print("[Swap2-V29] Readiness.java atualizado!")
+    print("[Swap2-V30] Readiness.java atualizado!")
 
 def patch_exit_warnings():
     java_dir = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android')
@@ -178,11 +186,11 @@ def patch_nxlaunch():
     with open(target, 'r', encoding='utf-8') as f:
         content = f.read()
 
-    if 'SWAP2_V29_PATCHED' in content:
+    if 'SWAP2_V30_PATCHED' in content:
         return
 
     swap2_env_block = """
-    /* SWAP2_V29_PATCHED: Fileback shader,texture + GiveBack 100ms + NUP 16MB + Full PAC */
+    /* SWAP2_V30_PATCHED: Skip Compute Compile (economiza 440MB malloc) + Fileback shader,texture */
     unsetenv("DM_APP_POOL_MB");
     unsetenv("PANVK_DISABLE_MAP_MEMORY_PLACED");
     setenv("DM_MEM_FILEBACK", "1", 1);
@@ -204,8 +212,7 @@ def patch_nxlaunch():
     setenv("DM_VK_IMG_CAP_MB", "48", 1);
     setenv("DM_VK_PLACE_PART_MB", "64", 1);
     setenv("DM_FPS_TARGET", "30", 1);
-    setenv("DM_VK_DISPATCH_OFF", "856424a0069b04f8,9e6b00b050e30801,6ad776ca0a3d72b4,bcb82bfa39eaca53,739ed28066f58ca3,6b65ea05fc1e816c,109fc917f6f88db5,2503f644249ad387,3044d7555ebdd427,f2e5a4e0899b3013,f01717f643536e86,9ed48d1011f1b48b,2445e600f3887bc2,5b2bb0924ecc403b,b78bb1280606e796,9442573ee4ace011,d15370a382630d4e,0a56002cdc7e1fce,7f7ff0f36b54d90f,ba079f68ae288dba,a8b4fb48fee0ccf8,e2eebd7ba18fe35f,e6be82d835fbe4d3,5a7d69b067a7f011,4f41ccf24f163e0d", 1);
-    fprintf(stderr, "[nxlaunch] [Swap2-V29] applied fileback=shader,texture + give_back=1 + NUP=16MB\\n");
+    fprintf(stderr, "[nxlaunch] [Swap2-V30] applied skip-compute-compile + fileback=shader,texture\\n");
     """
 
     if 'g_env_set = 1;' in content:
@@ -213,7 +220,7 @@ def patch_nxlaunch():
 
     with open(target, 'w', encoding='utf-8') as f:
         f.write(content)
-    print(f"[Swap2-V29] Flags injetadas em {target}!")
+    print(f"[Swap2-V30] Flags injetadas em {target}!")
 
 if __name__ == '__main__':
     patch_c_engine_memory()
@@ -221,5 +228,4 @@ if __name__ == '__main__':
     patch_readiness()
     patch_exit_warnings()
     patch_nxlaunch()
-    print("=== Patches Swap2-Native V29 concluidos ===")
-                              
+    print("=== Patches Swap2-Native V30 concluidos ===")
