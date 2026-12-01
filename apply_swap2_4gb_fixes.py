@@ -1,7 +1,7 @@
 import os
 import re
 
-print("=== Aplicando patches Swap2-Native V32 ===")
+print("=== Aplicando patches Swap2-Native V33 ===")
 
 PAC_REWRITER_C = """
 static int pac_patch_text(void *base_ptr, uint64_t byte_len) {
@@ -81,7 +81,7 @@ static inline int swap2_is_deadly_hash_str(const char *s) {
 """
 
 
-def insert_after_top_headers(src: str, helper_code: str) -> str:
+def insert_after_top_headers(src, helper_code):
     lines = src.splitlines(keepends=True)
     last_top_inc = -1
     ifdef_depth = 0
@@ -95,108 +95,88 @@ def insert_after_top_headers(src: str, helper_code: str) -> str:
             last_top_inc = idx
         elif last_top_inc != -1 and stripped and not stripped.startswith(("#", "//", "/*")):
             break
-
     if last_top_inc != -1:
         lines.insert(last_top_inc + 1, "\n" + helper_code + "\n")
         return "".join(lines)
     return helper_code + "\n" + src
 
 
+def _fix_dav1d(m):
+    arg = m.group(1).strip()
+    acc = f"({arg[1:].strip()})." if arg.startswith("&") else f"({arg})->"
+    return f"do {{ /* SWAP2_DAV1D_1T */ dav1d_default_settings({arg}); {acc}n_threads = 1; {acc}max_frame_delay = 1; }} while (0);"
+
+
 def patch_c_engine_memory():
     count = 0
     for root, dirs, files in os.walk('.'):
-        if '.git' in root or 'work' in root or 'build' in root or 'third_party' in root:
-            continue
+        if any(x in root for x in ('.git', 'work', 'build', 'third_party')): continue
         for f in files:
-            if f.endswith(('.tsv', '.c', '.h', '.java', '.kt', '.gradle', '.txt')):
-                path = os.path.join(root, f)
-                try:
-                    with open(path, 'r', encoding='utf-8') as file:
-                        content = file.read()
-                except Exception:
-                    continue
+            if not f.endswith(('.tsv', '.c', '.h', '.java', '.kt', '.gradle', '.txt')): continue
+            path = os.path.join(root, f)
+            try:
+                with open(path, 'r', encoding='utf-8') as file:
+                    content = file.read()
+            except Exception:
+                continue
 
-                orig = content
-                content = content.replace('10 GiB', '3.2 GiB')
-                content = content.replace('10GiB', '3.2GiB')
-                content = content.replace('6-8 GB', '2-3 GB')
-                content = content.replace('6–8 GB', '2–3 GB')
-                content = content.replace('less than about 12 GB', 'less than about 4 GB')
-                content = re.sub(r'(\|ram_gib\|)\s*10(\.0)?\s*(\|)', r'\g<1>3.2\3', content)
-                content = re.sub(r'(ram_gib\s+10(\.0)?)', 'ram_gib 3.2', content)
+            orig = content
+            content = content.replace('10 GiB', '3.2 GiB').replace('10GiB', '3.2GiB')
+            content = content.replace('6-8 GB', '2-3 GB').replace('6–8 GB', '2–3 GB')
+            content = content.replace('less than about 12 GB', 'less than about 4 GB')
+            content = re.sub(r'(\|ram_gib\|)\s*10(\.0)?\s*(\|)', r'\g<1>3.2\3', content)
+            content = re.sub(r'(ram_gib\s+10(\.0)?)', 'ram_gib 3.2', content)
 
-                if f.endswith(('.c', '.h')):
-                    content = content.replace('GPU hang: the host exits', 'GPU hang: host stays alive (Swap2-V32)')
-                    content = re.sub(r'\b(hang_exit)\s*=\s*(?:1|true)\b', r'\1 = 0', content)
-                    content = re.sub(r'\b(event_wait)\s*=\s*(?:1|true)\b', r'\1 = 0', content)
+            if f.endswith(('.c', '.h')):
+                content = content.replace('GPU hang: the host exits', 'GPU hang: host stays alive (Swap2-V33)')
+                content = re.sub(r'\b(hang_exit)\s*=\s*(?:1|true)\b', r'\1 = 0', content)
+                content = re.sub(r'\b(event_wait)\s*=\s*(?:1|true)\b', r'\1 = 0', content)
 
-                    content = content.replace('getenv("DM_VK_GPL")', '"0"')
-                    content = content.replace('getenv("DM_VK_PSO_ASYNC")', '"0"')
-                    content = content.replace('getenv("DM_VK_PREWARM")', '"0"')
-                    content = content.replace('getenv("DM_VK_EVENT_WAIT")', '"0"')
-                    content = content.replace('getenv("DM_VK_HANG_EXIT")', '"0"')
-                    content = content.replace('getenv("DM_VK_LOW_RAM")', '"0"')
-                    content = content.replace('getenv("DM_VK_DLSS")', '"0"')
-                    content = content.replace('getenv("DM_VK_FSR")', '"0"')
-                    content = content.replace('getenv("DM_VK_NDSR")', '"bilinear"')
-                    content = content.replace('getenv("DM_MEM_FILEBACK")', '"1"')
-                    content = content.replace('getenv("DM_MEM_FILEBACK_KINDS")', '"shader,texture"')
-                    content = content.replace('getenv("DM_VK_GIVE_BACK")', '"1"')
+                for k, v in [
+                    ('DM_VK_GPL', '"0"'), ('DM_VK_PSO_ASYNC', '"0"'), ('DM_VK_PREWARM', '"0"'),
+                    ('DM_VK_EVENT_WAIT', '"0"'), ('DM_VK_HANG_EXIT', '"0"'), ('DM_VK_LOW_RAM', '"0"'),
+                    ('DM_VK_DLSS', '"0"'), ('DM_VK_FSR', '"0"'), ('DM_VK_NDSR', '"bilinear"'),
+                    ('DM_MEM_FILEBACK', '"1"'), ('DM_MEM_FILEBACK_KINDS', '"shader,texture"'),
+                    ('DM_VK_GIVE_BACK', '"1"'),
+                ]:
+                    content = content.replace(f'getenv("{k}")', v)
 
-                    if 'decompressed when opened, cache' in content or 'nup' in f.lower():
-                        content = content.replace('128 << 20', '16 << 20')
-                        content = content.replace('128ULL << 20', '16ULL << 20')
-                        content = content.replace('64 << 20', '16 << 20')
-                        content = content.replace('64ULL << 20', '16ULL << 20')
+                if 'decompressed when opened, cache' in content or 'nup' in f.lower():
+                    content = content.replace('128 << 20', '16 << 20').replace('128ULL << 20', '16ULL << 20')
+                    content = content.replace('64 << 20', '16 << 20').replace('64ULL << 20', '16ULL << 20')
 
-                    if 'dav1d_default_settings(' in content and 'SWAP2_DAV1D_1T' not in content:
-                        def _fix_dav1d(m):
-                            arg = m.group(1).strip()
-                            if arg.startswith('&'):
-                                acc = f"({arg[1:].strip()})."
-                            else:
-                                acc = f"({arg})->"
-                            return f"do {{ /* SWAP2_DAV1D_1T */ dav1d_default_settings({arg}); {acc}n_threads = 1; {acc}max_frame_delay = 1; }} while (0);"
+                if 'dav1d_default_settings(' in content and 'SWAP2_DAV1D_1T' not in content:
+                    content = re.sub(r'dav1d_default_settings\s*\(([^;]+)\)\s*;', _fix_dav1d, content)
 
-                        content = re.sub(r'dav1d_default_settings\s*\(([^;]+)\)\s*;', _fix_dav1d, content)
+                if 'placed by parts of' in content:
+                    content = content.replace('16 << 20', '64 << 20').replace('16ULL << 20', '64ULL << 20')
+                    content = content.replace('0x1000000', '0x4000000')
 
-                    if 'placed by parts of' in content:
-                        content = content.replace('16 << 20', '64 << 20')
-                        content = content.replace('16ULL << 20', '64ULL << 20')
-                        content = content.replace('0x1000000', '0x4000000')
+                content = content.replace('DM_VK_LOW_RAM_IMG_MAX_MB=1280', 'DM_VK_LOW_RAM_IMG_MAX_MB=48')
+                content = content.replace('"1280"', '"48"')
 
-                    content = content.replace('DM_VK_LOW_RAM_IMG_MAX_MB=1280', 'DM_VK_LOW_RAM_IMG_MAX_MB=48')
-                    content = content.replace('"1280"', '"48"')
-
-                if content != orig:
-                    with open(path, 'w', encoding='utf-8') as file:
-                        file.write(content)
-                    print(f"[Swap2-V32] Patched: {path}")
-                    count += 1
-    print(f"[Swap2-V32] Total de arquivos ajustados: {count}")
+            if content != orig:
+                with open(path, 'w', encoding='utf-8') as file:
+                    file.write(content)
+                print(f"[Swap2-V33] Patched: {path}")
+                count += 1
+    print(f"[Swap2-V33] Total de arquivos ajustados: {count}")
 
 
 def patch_vk_skip_deadly_compile():
     vk_dir = os.path.join('dm', 'gfx')
-    if not os.path.exists(vk_dir):
-        return
-
+    if not os.path.exists(vk_dir): return
     patched_vk = 0
     for root, dirs, files in os.walk(vk_dir):
         for f in files:
-            if not f.endswith(('.c', '.h')):
-                continue
+            if not f.endswith(('.c', '.h')): continue
             path = os.path.join(root, f)
             with open(path, 'r', encoding='utf-8', errors='ignore') as file:
                 content = file.read()
-
-            if 'SWAP2_4GB_VK_GUARD_H' in content:
-                continue
-
+            if 'SWAP2_4GB_VK_GUARD_H' in content: continue
             orig = content
             if 'DM_VK_DISPATCH_OFF' in content or 'deadly' in f.lower() or 'vka_pso' in f.lower():
                 content = insert_after_top_headers(content, VK_DEADLY_GUARD_H)
-
                 content = re.sub(
                     r'(\b(?:vka_|vk_)?(?:compile|create|build)_\w*(?:shader|pso|pipeline)\w*\s*\([^)]*uint64_t\s+(\w+)[^)]*\)\s*\{)',
                     r'\1\n    if (swap2_is_deadly_hash_u64(\2)) { return 0; }',
@@ -207,87 +187,77 @@ def patch_vk_skip_deadly_compile():
                     r'\1\n    if (swap2_is_deadly_hash_str(\2)) { return 0; }',
                     content
                 )
-
             if content != orig:
                 with open(path, 'w', encoding='utf-8') as file:
                     file.write(content)
                 patched_vk += 1
-                print(f"[Swap2-V32] VK Deadly Compile Guard aplicado em: {path}")
-
-    print(f"[Swap2-V32] Arquivos VK ajustados: {patched_vk}")
+                print(f"[Swap2-V33] VK Deadly Compile Guard aplicado em: {path}")
+    print(f"[Swap2-V33] Arquivos VK ajustados: {patched_vk}")
 
 
 def patch_loader_pac():
     target = os.path.join('dm', 'host', 'loader.c')
-if not os.path.exists(target):
-return
-with open(target, 'r', encoding='utf-8') as f:
-content = f.read()
-if 'pac_patch_text' in content:
-return
-if '#include <sys/mman.h>' in content:
-content = content.replace('#include <sys/mman.h>', '#include <sys/mman.h>\n' + PAC_REWRITER_C, 1)
-else:
-content = '#include <stdint.h>\n#include <stdio.h>\n' + PAC_REWRITER_C + '\n' + content
-content = re.sub(
-r'mprotect\s*\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]*PROT_EXEC[^)]*)',
-r'(pac_patch_text(\1, (uint64_t)(\2)), mprotect(\1, \2, \3))',
-content
-)
-with open(target, 'w', encoding='utf-8') as f:
-f.write(content)
-print(f"[Swap2-V32] pac_patch_text V6 injetado em {target}!")
+    if not os.path.exists(target): return
+    with open(target, 'r', encoding='utf-8') as f:
+        content = f.read()
+    if 'pac_patch_text' in content: return
+    if '#include <sys/mman.h>' in content:
+        content = content.replace('#include <sys/mman.h>', '#include <sys/mman.h>\n' + PAC_REWRITER_C, 1)
+    else:
+        content = '#include <stdint.h>\n#include <stdio.h>\n' + PAC_REWRITER_C + '\n' + content
+    content = re.sub(
+        r'mprotect\s*\(\s*([^,]+)\s*,\s*([^,]+)\s*,\s*([^)]*PROT_EXEC[^)]*)\)',
+        r'(pac_patch_text(\1, (uint64_t)(\2)), mprotect(\1, \2, \3))',
+        content
+    )
+    with open(target, 'w', encoding='utf-8') as f:
+        f.write(content)
+    print(f"[Swap2-V33] pac_patch_text V6 injetado em {target}!")
+
+
 def patch_readiness():
-target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
-if not os.path.exists(target):
-return
-with open(target, 'r', encoding='utf-8') as f:
-content = f.read()
-if 'SWAP2_4GB_READINESS' in content:
-return
+    target = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android', 'Readiness.java')
+    if not os.path.exists(target): return
+    with open(target, 'r', encoding='utf-8') as f:
+        content = f.read()if 'SWAP2_4GB_READINESS' in content: return
 old_line = 'boolean ok = have != null && compare(have, r.min) >= 0;'
 new_line = (
 'String reqMin = r.fact.equals("ram_gib") && compare(r.min, "3.2") > 0 ? "3.2" : r.min; '
-'/* SWAP2_4GB_READINESS */\n'
+'/* SWAP2_4GB_READINESS /\n'
 '            boolean ok = have != null && compare(have, reqMin) >= 0;'
 )
 if old_line in content:
-content = content.replace(old_line, new_line, 1)
-content = content.replace('needs " + r.min', 'needs " + reqMin')
+content = content.replace(old_line, new_line, 1).replace('needs " + r.min', 'needs " + reqMin')
 old_status = 'static Check status(String status) {'
-new_status = 'static Check status(String status) { if (true) return null; /* SWAP2_STATUS_CLEAN */'
+new_status = 'static Check status(String status) { if (true) return null; / SWAP2_STATUS_CLEAN */'
 if old_status in content:
 content = content.replace(old_status, new_status, 1)
 with open(target, 'w', encoding='utf-8') as f:
 f.write(content)
-print("[Swap2-V32] Readiness.java atualizado!")
+print("[Swap2-V33] Readiness.java atualizado!")
 def patch_exit_warnings():
 java_dir = os.path.join('android', 'app', 'src', 'main', 'java', 'dev', 'nxnative', 'android')
-if not os.path.exists(java_dir):
-return
+if not os.path.exists(java_dir): return
 for f in os.listdir(java_dir):
-if f.endswith('.java') and f != 'Readiness.java':
+if not (f.endswith('.java') and f != 'Readiness.java'): continue
 path = os.path.join(java_dir, f)
 with open(path, 'r', encoding='utf-8') as file:
 content = file.read()
 orig = content
 if 'Last game exit' in content or 'Memory kills' in content:
-content = content.replace('Readiness.Status.WARNING', 'Readiness.Status.PASS')
-content = content.replace('Status.WARNING', 'Status.PASS')
+content = content.replace('Readiness.Status.WARNING', 'Readiness.Status.PASS').replace('Status.WARNING', 'Status.PASS')
 if content != orig:
 with open(path, 'w', encoding='utf-8') as file:
 file.write(content)
 def patch_nxlaunch():
 target = os.path.join('android', 'app', 'src', 'main', 'cpp', 'nxlaunch.c')
-if not os.path.exists(target):
-return
+if not os.path.exists(target): return
 with open(target, 'r', encoding='utf-8') as f:
 content = f.read()
-if 'SWAP2_V32_PATCHED' in content:
-return
+if 'SWAP2_V33_PATCHED' in content: return
 deadly_csv = ",".join(DEADLY_HASHES)
 swap2_env_block = f"""
-/* SWAP2_V32_PATCHED: Fileback shader,texture + GiveBack 100ms + NUP 16MB + Full PAC */
+/* SWAP2_V33_PATCHED: Fileback shader,texture + GiveBack 100ms + NUP 16MB + Full PAC */
 unsetenv("DM_APP_POOL_MB");
 unsetenv("PANVK_DISABLE_MAP_MEMORY_PLACED");
 setenv("DM_MEM_FILEBACK", "1", 1);
@@ -310,17 +280,17 @@ setenv("DM_VK_IMG_CAP_MB", "48", 1);
 setenv("DM_VK_PLACE_PART_MB", "64", 1);
 setenv("DM_FPS_TARGET", "30", 1);
 setenv("DM_VK_DISPATCH_OFF", "{deadly_csv}", 1);
-fprintf(stderr, "[nxlaunch] [Swap2-V32] applied fileback=shader,texture + give_back=1 + NUP=16MB\n");
+fprintf(stderr, "[nxlaunch] [Swap2-V33] applied fileback=shader,texture + give_back=1 + NUP=16MB\n");
 """
 if 'g_env_set = 1;' in content:
 content = content.replace('g_env_set = 1;', swap2_env_block + '\n    g_env_set = 1;', 1)
 with open(target, 'w', encoding='utf-8') as f:
 f.write(content)
-print(f"[Swap2-V32] Flags injetadas em {target}!")
+print(f"[Swap2-V33] Flags injetadas em {target}!")
 patch_c_engine_memory()
 patch_vk_skip_deadly_compile()
 patch_loader_pac()
 patch_readiness()
 patch_exit_warnings()
 patch_nxlaunch()
-print("=== Patches Swap2-Native V32 concluidos ===")
+print("=== Patches Swap2-Native V33 concluidos ===")
