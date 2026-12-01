@@ -91,45 +91,50 @@ def patch_nxlaunch_envs():
         print("[ERROR] nxlaunch.c não encontrado!", file=sys.stderr)
         sys.exit(1)
 
-    patched_any = False
     for target in targets:
         src = target.read_text(encoding="utf-8", errors="ignore")
         marker = "/* SWAP2_4GB_FORCED_ENVS */"
         if marker in src:
             print(f"[OK] {target} já patcheado.")
-            patched_any = True
             continue
 
-        env_block = (
-            "\n    "
-            + marker
-            + "\n"
-            + "\n".join(f'    setenv("{k}", "{v}", 1);' for k, v in FORCED_ENVS.items())
-            + "\n"
-        )
+        env_lines = [f"    {marker}"]
+        for k, v in FORCED_ENVS.items():
+            env_lines.append(f'    setenv("{k}", "{v}", 1);')
+        env_block = "\n" + "\n".join(env_lines) + "\n"
 
-        m_setenv = re.search(r"setenv\s*\([^;]*\benvs\b[^;]*\)\s*;", src)
-        if m_setenv:
-            loop_end = find_enclosing_block_end(src, m_setenv.start())
+        # Estratégia 1: Qualquer loop que contenha setenv ou putenv (independente do nome da variável)
+        m_env_call = re.search(r"\b(?:setenv|putenv)\s*\([^;]+\)\s*;", src)
+        if m_env_call:
+            loop_end = find_enclosing_block_end(src, m_env_call.start())
             if loop_end != -1:
                 src = src[: loop_end + 1] + env_block + src[loop_end + 1 :]
                 target.write_text(src, encoding="utf-8")
-                print(f"[PATCH] Envs blindadas após loop JNI em {target}")
-                patched_any = True
+                print(f"[PATCH] Envs blindadas após bloco setenv/putenv em {target}")
                 continue
 
-        m_dlopen = re.search(r"\b(?:dlopen|dlsym)\s*\(", src)
-        if m_dlopen:
-            line_start = src.rfind("\n", 0, m_dlopen.start())
-            src = src[:line_start] + env_block + src[line_start:]
-            target.write_text(src, encoding="utf-8")
-            print(f"[PATCH] Envs blindadas antes de dlopen em {target}")
-            patched_any = True
-            continue
+        # Estratégia 2: Função JNI (JNIEXPORT ... Java_...) - injeta antes do fechamento da função
+        m_jni = re.search(r"JNIEXPORT\s+\w+\s+JNICALL\s+Java_[^{]+\{", src)
+        if m_jni:
+            fn_end = find_enclosing_block_end(src, m_jni.end() - 1)
+            if fn_end != -1:
+                last_ret = src.rfind("return", m_jni.end(), fn_end)
+                insert_pos = src.rfind("\n", m_jni.end(), last_ret) if last_ret != -1 else fn_end
+                src = src[:insert_pos] + env_block + src[insert_pos:]
+                target.write_text(src, encoding="utf-8")
+                print(f"[PATCH] Envs blindadas no escopo JNI em {target}")
+                continue
 
-    if not patched_any:
-        print("[ERROR] Não foi possível injetar FORCED_ENVS em nxlaunch.c", file=sys.stderr)
-        sys.exit(1)
+        # Estratégia 3: Construtor C executado automaticamente ao carregar a lib (.so)
+        ctor_block = (
+            f"\n{marker}\n"
+            f"__attribute__((constructor(101))) static void swap2_force_4gb_envs(void) {{\n"
+            + "\n".join(f'    setenv("{k}", "{v}", 1);' for k, v in FORCED_ENVS.items())
+            + "\n}\n"
+        )
+        src = insert_after_top_headers(src, ctor_block)
+        target.write_text(src, encoding="utf-8")
+        print(f"[PATCH] Envs blindadas via constructor em {target}")
 
 
 def patch_vk_panvk_and_shaders():
@@ -283,4 +288,4 @@ if __name__ == "__main__":
     patch_nxlaunch_envs()
     patch_vk_panvk_and_shaders()
     patch_dav1d_and_nup()
-                
+                    
